@@ -840,19 +840,41 @@ function fuzzySearchAcrossCategories(categories, query) {
   return fuse.search(query, { limit: 20 }).map((r) => r.item);
 }
 
-function getRecentSearches() {
+// Recent searches are kept per game: ninja_recent_searches_poe1 / _poe2 (max 8 each).
+function recentKey(game) {
+  return `ninja_recent_searches_${game}`;
+}
+
+/** One-time migration from the old shared list: seed BOTH games with it (unless a game already has
+ * its own list), then drop the legacy key so history isn't lost. Runs once at init. */
+function migrateRecentSearches() {
+  const legacy = localStorage.getItem('ninja_recent_searches');
+  if (legacy === null) return;
+  for (const game of ['poe1', 'poe2']) {
+    if (localStorage.getItem(recentKey(game)) === null) localStorage.setItem(recentKey(game), legacy);
+  }
+  localStorage.removeItem('ninja_recent_searches');
+}
+
+function clearRecentSearches() {
+  localStorage.removeItem('ninja_recent_searches');
+  localStorage.removeItem(recentKey('poe1'));
+  localStorage.removeItem(recentKey('poe2'));
+}
+
+function getRecentSearches(game) {
   try {
-    const raw = JSON.parse(localStorage.getItem('ninja_recent_searches') || '[]');
+    const raw = JSON.parse(localStorage.getItem(recentKey(game)) || '[]');
     return Array.isArray(raw) ? raw : [];
   } catch {
     return [];
   }
 }
 
-function pushRecentSearch(query) {
-  const recent = getRecentSearches().filter((q) => q !== query);
+function pushRecentSearch(game, query) {
+  const recent = getRecentSearches(game).filter((q) => q !== query);
   recent.unshift(query);
-  localStorage.setItem('ninja_recent_searches', JSON.stringify(recent.slice(0, 8)));
+  localStorage.setItem(recentKey(game), JSON.stringify(recent.slice(0, 8)));
   renderRecentSearchesBar();
 }
 
@@ -865,7 +887,7 @@ function recentBarEnabled(game) {
 function renderRecentSearchesBar() {
   const bar = document.getElementById('recent-searches-bar');
   if (!bar) return;
-  const recent = recentBarEnabled(currentGame) ? getRecentSearches() : [];
+  const recent = recentBarEnabled(currentGame) ? getRecentSearches(currentGame) : [];
   bar.innerHTML = '';
   bar.hidden = recent.length === 0;
   if (recent.length === 0) return;
@@ -1441,6 +1463,7 @@ async function selectSidebarCategory(slug) {
   if (savedUnit && ['Auto', 'Chaos', 'Divine', 'Exalted'].includes(savedUnit)) displayUnit = savedUnit;
   if (unitSelect) unitSelect.value = displayUnit;
 
+  migrateRecentSearches();
   renderRecentSearchesBar();
   favorites.poe1 = loadFavorites('poe1');
   favorites.poe2 = loadFavorites('poe2');
@@ -1781,7 +1804,7 @@ function updateSearchHistoryDropdown() {
     hideSearchHistoryDropdown();
     return;
   }
-  const matches = getRecentSearches().filter((r) => r.toLowerCase().startsWith(q) && r.toLowerCase() !== q);
+  const matches = getRecentSearches(currentGame).filter((r) => r.toLowerCase().startsWith(q) && r.toLowerCase() !== q);
   if (matches.length === 0) {
     hideSearchHistoryDropdown();
     return;
@@ -1800,7 +1823,7 @@ function updateSearchHistoryDropdown() {
       searchInput.value = match;
       hideSearchHistoryDropdown();
       updateSearchClearButton();
-      pushRecentSearch(match);
+      pushRecentSearch(currentGame, match);
       renderForQuery(match.toLowerCase());
     });
     searchHistoryDropdown.appendChild(item);
@@ -2010,7 +2033,7 @@ function detectTabletMechanics(gameData) {
  * toggle), then either the aggregated consumables list or the mechanics ranked by top-drop value. */
 function renderMechanicsView(query) {
   resultsContainer.innerHTML = '';
-  if (query) pushRecentSearch(query);
+  if (query) pushRecentSearch(currentGame, query);
 
   const gameData = cachedData[currentGame] || {};
   const rates = gameData.__meta && gameData.__meta.rates;
@@ -2259,7 +2282,7 @@ function renderResults(query) {
   // renderResults('') is also (ab)used to show a sidebar category's full listing (empty query
   // trivially matches every item) — that's not a "search" a user typed, so don't pollute recent
   // search history with a blank entry.
-  if (query) pushRecentSearch(query);
+  if (query) pushRecentSearch(currentGame, query);
 
   if (query !== lastRenderedQuery) {
     categoryRenderLimit = {};
@@ -2434,7 +2457,7 @@ const RESETTABLE_SETTINGS = [
     localStorage.removeItem('ninja_favorites_poe1');
     localStorage.removeItem('ninja_favorites_poe2');
   },
-  () => localStorage.removeItem('ninja_recent_searches'),
+  () => clearRecentSearches(),
   () => { localStorage.removeItem('ninja_density'); applyDensity(); },
   () => { localStorage.removeItem('ninja_columns'); applyColumns(); },
   () => { localStorage.removeItem('ninja_recent_bar_poe1'); localStorage.removeItem('ninja_recent_bar_poe2'); renderRecentSearchesBar(); },
