@@ -69,6 +69,10 @@ function readCache(game, leagueSlug) {
 function writeCategoryToCache(game, leagueSlug, category, items) {
   ensureCacheDir();
   const current = readCache(game, leagueSlug);
+  // A throttled/failed poe.ninja response comes back as an empty list, not an error. Never let that
+  // blank a category that already has data — keep the old rows (and their fetchedAt) instead.
+  const existing = current[category];
+  if (Array.isArray(items) && items.length === 0 && existing && Array.isArray(existing.items) && existing.items.length > 0) return;
   current[category] = { items, fetchedAt: Date.now() };
   fs.writeFileSync(cacheFilePath(game, leagueSlug), JSON.stringify(current, null, 2));
 }

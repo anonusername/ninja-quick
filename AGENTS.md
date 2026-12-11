@@ -56,9 +56,13 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
 
 - The `search-all` entry is labeled **"Search All/Favs"**. `buildFavoritesSection(query)` renders ★
   Favorites first in both the overview and the Search All merged list (query-filtered there).
-- `refreshFavoriteCategories(game)` re-fetches the favorited categories **every** time Search All/the
-  overview is landed on (user's explicit choice; in-flight deduped, not rate-limited; the post-fetch
-  re-render sets `suppressFavRefresh` so it can't loop). `getFavoriteItems` returns unresolved
+- `refreshFavoriteCategories(game)` re-fetches the favorited categories only from **explicit entry
+  points**: clicking Search All/Favs (`selectSuperCategory`), `switchGame`, and once at app start
+  (in-flight deduped, not rate-limited). **Never call it from `showOverview`/`renderForQuery`**: those
+  re-run on every background-fetch progress tick, which hammered poe.ninja into rate-limiting.
+- `writeCategoryToCache` (main.js) refuses to overwrite a populated category with an empty result. A
+  throttled poe.ninja response is `[]`, not an error, so without this guard a refresh could blank
+  cached prices. `getFavoriteItems` returns unresolved
   favorites as `{missing:true, reason}` → greyed placeholder rows, so pins never silently vanish.
 - `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
   them first (pacing unchanged).

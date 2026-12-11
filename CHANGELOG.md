@@ -3,8 +3,11 @@
 ## 1.1.8 — 2026-12-11
 
 - **Search All/Favs** — the Search All entry is renamed "Search All/Favs". Your ★ Favorites now sit at
-  the top of it (and of the home overview), and the categories holding them are re-fetched each time you
-  land there, so pinned items show current prices without waiting for the hour-long background refresh.
+  the top of it (and of the home overview), and the categories holding them are re-fetched when you click
+  Search All/Favs, switch games or start the app, so pinned items show current prices without waiting for
+  the hour-long background refresh.
+- **Cached prices survive a throttled refresh** — if poe.ninja rate-limits a refresh and sends back nothing,
+  the app keeps the prices it already had instead of blanking the category.
 - **Favorites never vanish** — a pinned item that isn't loaded yet or isn't priced in the current league
   shows as a greyed row ("loading…" / "not priced in <league>") instead of disappearing. Favorites also
   stay visible on a brand-new league that has no prices yet.

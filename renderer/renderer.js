@@ -1520,6 +1520,7 @@ async function selectSidebarCategory(slug) {
   loadLiveCategories('poe1').catch((err) => console.error('loadLiveCategories(poe1) error:', err));
   loadLiveCategories('poe2').catch((err) => console.error('loadLiveCategories(poe2) error:', err));
   detectLeagues()
+    .then(() => refreshFavoriteCategories(currentGame)) // once at app start (explicit entry point)
     .then(() => primeActiveLeagues())
     .catch(err => console.error('detectLeagues error:', err));
 
@@ -1626,6 +1627,7 @@ function switchGame(game) {
   // game's (per-game) recent searches.
   suppressRecentPush = true;
   try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressRecentPush = false; }
+  refreshFavoriteCategories(game); // explicit entry point (see showOverview's note)
   reevaluateBanner();  // the banner is app-wide but league-specific — re-sync it to the new game
   if (liveCategories[game].length === 0) loadLiveCategories(game).catch((err) => console.error('loadLiveCategories error:', err));
   else renderCategorySidebar();
@@ -2967,9 +2969,9 @@ function showOverview() {
   searchAllView = 'overview';
   renderCategorySidebar();
   const gameData = cachedData[currentGame] || {};
-  // Every landing on Search All re-fetches the favorites' categories (not rate-limited, in-flight
-  // deduped); the re-render it triggers sets suppressFavRefresh so this can't loop.
-  if (!suppressFavRefresh) refreshFavoriteCategories(currentGame);
+  // No network here: showOverview re-runs on every background-fetch progress tick, so refreshing
+  // favorites from it would hammer poe.ninja. refreshFavoriteCategories is triggered only by explicit
+  // entry points — clicking Search All/Favs, switching games, and app start.
 
   if (!hasEconomyData(gameData)) {
     // Distinct "nothing to show" cases — critically, don't sit on a never-resolving skeleton when
