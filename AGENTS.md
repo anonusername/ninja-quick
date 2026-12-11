@@ -52,6 +52,23 @@ dumping every item — the full merged list only appears once you actually searc
 click the Search All header (which always re-renders its list, unlike every other super category's
 click-to-toggle behavior, since there's nothing to "toggle off" to).
 
+### Favorites + recent searches (v1.1.8)
+
+- The `search-all` entry is labeled **"Search All/Favs"**. `buildFavoritesSection(query)` renders ★
+  Favorites first in both the overview and the Search All merged list (query-filtered there).
+- `refreshFavoriteCategories(game)` re-fetches the favorited categories **every** time Search All/the
+  overview is landed on (user's explicit choice; in-flight deduped, not rate-limited; the post-fetch
+  re-render sets `suppressFavRefresh` so it can't loop). `getFavoriteItems` returns unresolved
+  favorites as `{missing:true, reason}` → greyed placeholder rows, so pins never silently vanish.
+- `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
+  them first (pacing unchanged).
+- Recent searches are **per game** (`ninja_recent_searches_poe1/_poe2`, 8 each; the legacy shared
+  key is migrated into both once by `migrateRecentSearches`) and shown in a persistent
+  `#recent-searches-bar` under the search field, with per-game Settings toggles
+  (`ninja_recent_bar_poe1/_poe2`, default on). Re-running a search moves it to the front;
+  `switchGame` replays the leftover query with `suppressRecentPush` so it isn't recorded in the other
+  game.
+
 ### Item-description tooltips + base type
 
 Hovering an item's **name** (not the rest of the row) shows a PoE-style tooltip — base type, level
@@ -84,9 +101,9 @@ A per-game view (sidebar entry "⚔ Mechanic Rewards", a **multi-select** mode d
 single-select `categoryScope` — checkbox per mechanic + Select All/None, a grouping toggle, a value
 sort, and a "Consumables only" filter; see the "View controls" bullet below) answering *"which
 endgame mechanic is worth farming, and what drops from it?"*. Available in **both games** — POE1 has
-~21 mechanics (Atziri, Shaper & Elder, Sirus, Exarch & Eater, Maven, Delve, Incursion, Sanctum,
+~23 mechanics (Atziri, Shaper & Elder, Sirus, Exarch & Eater, Maven, Delve, Incursion, Sanctum,
 Abyss, Blight, Delirium, Ultimatum, Ritual, Heist, Expedition, Legion, Labyrinth, Synthesis, Essence,
-Bestiary, Breach), POE2 has ~10 (Breach, Ritual, Delirium, Expedition, Abyss, Essence, Trial of the
+Bestiary, Breach, plus Betrayal and Covens since 3.30), POE2 has ~10 (Breach, Ritual, Delirium, Expedition, Abyss, Essence, Trial of the
 Sekhemas, Trial of Chaos, Arbiter of Ash, and the **Vaal Temple** — Atziri, the Red Queen). It lists
 each mechanic's tradeable **consumable** categories plus its
 mechanic-boss / pinnacle-boss / encounter-**locked** uniques (world drops like Mageblood are

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.8 — 2026-12-11
+
+- **Search All/Favs** — the Search All entry is renamed "Search All/Favs". Your ★ Favorites now sit at
+  the top of it (and of the home overview), and the categories holding them are re-fetched each time you
+  land there, so pinned items show current prices without waiting for the hour-long background refresh.
+- **Favorites never vanish** — a pinned item that isn't loaded yet or isn't priced in the current league
+  shows as a greyed row ("loading…" / "not priced in <league>") instead of disappearing. Favorites also
+  stay visible on a brand-new league that has no prices yet.
+- **Favorites fetched first** — the background refresh now fetches the categories holding your favorites
+  before everything else.
+- **Recent searches bar** — recent searches now live in a bar directly under the search box, visible in
+  every view. Each game keeps its own list (your existing history is copied into both), a chip you click
+  moves back to the front, and Settings has a separate show/hide toggle for POE 1 and POE 2 (on by default).
+- **Path of Exile 1 — Covens league** — new categories Threads, Viscera, Corpses, Scrying Orbs and Flasks
+  (Scarabs, Incubators, Memories, Vials and Djinn Coins are gone). Mechanic Rewards lists each Thread of
+  Creation under its mechanic and adds **Betrayal** and **Covens** (the Coven Queen) entries.
+
 ## 1.1.7 — 2026-07-24
 
 - **New Path of Exile 1 league support** — the category baseline now includes the just-launched
