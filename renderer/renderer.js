@@ -274,7 +274,7 @@ const SUPER_CATEGORIES = [
   // per-category .find() scan (that loop explicitly skips this key), since a catch-all match there
   // would swallow every other super category before its own match() ever got a chance. Rendered as
   // its own unconditional entry instead — see renderCategorySidebar.
-  { key: 'search-all', label: 'Search All', match: () => true },
+  { key: 'search-all', label: 'Search All/Favs', match: () => true },
   {
     key: 'all-uniques',
     label: 'All Uniques',
