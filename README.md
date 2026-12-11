@@ -8,11 +8,14 @@ Cross-platform (Windows, macOS, Linux) desktop client for [poe.ninja](https://po
 - **Live Category Sidebar** — a permanent left-hand nav (mirroring poe.ninja's own economy-page sidebar), sourced from a committed per-game category list and refined by a live scrape in the background — PoE leagues add/remove economy categories every few months. Super categories (All Uniques, All Gems, etc., plus a "Search All" that merges everything) sit on top, individual categories below. Click a category to see its full item list immediately, auto-fetching it first if needed.
 - **Item-Description Tooltips** — hover an item's name to see its PoE-style description (base type, level requirement, mods, flavor text), for uniques, gems, and currency-type items alike. Base type is also always shown under the name, so same-named variants are distinguishable at a glance.
 - **Mechanic Rewards (POE1 + POE2)** — a "⚔ Mechanic Rewards" view (top of the sidebar in both games — POE1 has ~21 mechanics, POE2 ~10 including the Vaal Temple) that multi-selects that game's endgame mechanics (checkbox per mechanic + Select all / none) and, for each, lists its tradeable consumable drops and its mechanic-boss / pinnacle-boss / encounter-locked uniques (tagged with the source NPC/encounter), ranked by top single-drop value. A **grouping toggle** switches between per-mechanic sections and one merged, mechanic-tagged list; a **value sort** orders every mechanic the same way; and a **"Consumables only"** filter drops the boss uniques. For POE2, the view reads the live **Precursor Tablets** on the market to badge which map mechanics are in the game this league ("🪧 in maps"). The ranking is an explicit market-price heuristic (poe.ninja has no drop rates) and runs against already-cached data, so it makes no extra requests.
-- **Active Game+Leagues** — pick which game+league combos stay updated in the background (Settings → Active leagues), so the app doesn't spend bandwidth refreshing leagues you don't play. Defaults to POE2 · Runes of Aldur (SC).
+- **Active Game+Leagues** — pick which game+league combos stay updated in the background (Settings → Active leagues), so the app doesn't spend bandwidth refreshing leagues you don't play. Defaults to POE2's current softcore temp league (auto-detected from poe.ninja, never hardcoded).
 - **Unified Search** — single text input searches across currency, uniques, fragments, essences, etc.; 300ms debounce; the search bar always shows which category/super-category you're currently in
-- **Keyboard Navigation** — ArrowUp/Down to move through results, Enter opens the item on poe.ninja in your system browser
+- **Keyboard Navigation** — ArrowUp/Down to move through results, Enter opens the item on poe.ninja in your system browser; `Ctrl/Cmd+K` (or `/` when not typing elsewhere) jumps to the search box. Search also has a recent-searches dropdown and a clear (×) button, and sidebar rows are keyboard-reachable.
 - **Background Data Fetching** — poe.ninja's own JSON API, cached locally; auto-refreshes every 12 hours for active leagues
 - **Favorites, Price Alerts, Fuzzy Search** — pin items, get a native OS notification when a price crosses a threshold, and typo-tolerant search fallback. Favorited items also show a ▲/▼ **gain/loss since you pinned them** (per-league baseline).
+- **Manage Alerts** — Settings → Manage Alerts lists every price alert across both games, with per-alert arm/disarm, remove, and bulk enable/disable.
+- **Clear status at every stage** — the status line and a dismissable banner tell "no data yet", "failed to load", and "showing cached data" apart. Right after a league launches, when poe.ninja has no prices to publish yet, the app says so plainly and keeps checking until prices appear. A saved league that has since been retired falls back to the current one.
+- **Tray + global hotkey** — the app sits in the system tray (click to show/hide), with an optional `Ctrl/Cmd+Shift+Space` show/hide hotkey (Settings). Help → About shows the running version.
 - **Exchange-rate ticker** — a persistent header strip showing the league's Divine⇄base rate (POE2: Divine⇄Exalted, POE1: Divine⇄Chaos) with its trend — the number traders check constantly.
 - **Movers & Shakers** — the home overview lists the biggest 7-day gainers and losers across the league (value-floored so cheap-item noise doesn't dominate).
 - **Liquidity at a glance** — a tinted dot per item shows relative trade volume (currency) or listing count (uniques) within its category — "will it actually sell?" — with the exact number in the tooltip.
@@ -21,6 +24,8 @@ Cross-platform (Windows, macOS, Linux) desktop client for [poe.ninja](https://po
 - **Compact density + skeleton loaders** — a Settings toggle for denser rows (~30–40% more per screen), and shimmering skeleton placeholders while data loads.
 - **Web request debug window** — a Settings toggle opens a separate window that live-lists every HTTP request the app makes (method, status, type, duration, size, host, URL), with a filter and terminal-style tail-follow autoscroll — handy for seeing exactly what the app is fetching.
 - **Auto-update** — packaged builds check GitHub Releases for updates at startup and every 4 hours after (Windows/Linux; see [Signing](#signing--macos-auto-update) for macOS)
+
+Screenshots of every feature and theme are in [docs/screenshots/](docs/screenshots/).
 
 ## Download
 
@@ -88,6 +93,9 @@ npm test
 - To regenerate the committed category map (e.g. at the start of a new PoE league), unset
   `ELECTRON_RUN_AS_NODE` and run `npm run generate-categories`, then commit the updated
   `lib/categories.js`.
+  At the very start of a league, before poe.ninja has published prices, **don't** re-run the
+  economy-dependent scripts (`discover-currency-descriptions.js`, `discover-api.js`): against an
+  empty league they overwrite the committed data with near-empty output. Wait until prices exist.
 - **Item descriptions** (for the hover tooltip + base-type line) are a separate data source from
   the price API — currency-type categories have no description text in any JSON endpoint at all,
   so `data/item-descriptions.json` is scraped once from poe.ninja's own site by

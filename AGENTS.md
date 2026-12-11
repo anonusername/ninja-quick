@@ -173,6 +173,41 @@ Also: poe.ninja's current display **labels** can differ from what a slug-derived
 (e.g. the URL slug `breach-catalyst` is now labeled "Catalysts" on the live site) — the scrape
 captures the live label, not just the slug.
 
+### League start: the empty-economy window (v1.1.7)
+
+The active league is **auto-detected** from poe.ninja (`detectLeagues`; the default active league is
+the first softcore temp league, resolved by the `hardcore` flag — never a hardcoded name), so a new
+league needs no code change. What *does* need handling is the first hours after launch, when
+poe.ninja lists the league but has published **no economy data** — every category comes back with
+`items: []`:
+
+- `hasEconomyData(gameData)` / `leagueHasNoEconomyData(gameData, game)` (renderer) distinguish a
+  genuinely empty league (categories fetched, **all** empty, no fetch error) from "still fetching",
+  "never fetched", and a real load failure. A partially-populated league (some priced stash items, no
+  currency market yet) is **not** flagged.
+- `startFetchIfEmpty` and `primeActiveLeagues` re-fetch an **all-empty** cache on every launch and
+  background refresh (they used to skip any league that had cached category keys, so an empty new
+  league never picked up prices once they went live).
+- The overview shows a "no economy data yet" empty state instead of a never-resolving skeleton, and
+  the shared banner shows an **informational** (gold, `.error-banner.info`) notice via
+  `showNewLeagueNotice` — it never sets `lastFetchError`. `reevaluateBanner` re-syncs the banner on
+  game/league switches (priority: real fetch error › empty-league notice › nothing).
+- **Reseeding at league start is partly destructive** — see the `reseed-league` skill: only
+  `npm run generate-categories` and the wiki-driven mechanic-drops scrape are safe against an empty
+  league; `discover-currency-descriptions.js` writes a near-empty `data/item-descriptions.json` and
+  `discover-api.js` wipes the hand-written "Quirks" section of `docs/api-endpoints.md`. Defer those
+  until the league has prices. `test-integration.js` falls back to the first league with a populated
+  currency market for its PoE1 richness checks, so CI stays green during launch week.
+
+### Manual-refresh rate limit (release flag, currently OFF)
+
+The per-category and per-super-category refresh icons have a built-in throttle (2 manual refreshes
+per game+league+target per rolling hour, history persisted in `localStorage`; a denial uses
+`showRateLimitNotice`, which also never touches `lastFetchError`). It is **disabled** by the plain
+constant `REFRESH_RATE_LIMIT_ENABLED = false` in `renderer/renderer.js`, checked in
+`checkRefreshRateLimit`/`recordRefresh`. It is not a user setting: flip the constant and ship a
+release to turn it on. The supporting logic stays in place but does nothing until then.
+
 ### Data Source: poe.ninja's JSON API (not DOM scraping)
 
 **poe.ninja has a real JSON API** — it's just undocumented, and its legacy public endpoints
@@ -243,13 +278,13 @@ already in `node_modules` instead of running `npm ci` first.
 
 | File | Purpose |
 |------|---------|
-| `main.js` | Main process — creates the window, IPC handlers for data fetching & caching, live category discovery caching/TTL, `open-external` (opens poe.ninja links in the system browser), and the **web-request debug window** (a `session.defaultSession.webRequest` capture streamed to a separate window; `toggle-request-debug` IPC) |
+| `main.js` | Main process — creates the window, IPC handlers for data fetching & caching, live category discovery caching/TTL, `open-external` (opens poe.ninja links in the system browser), and the **web-request debug window** (a `session.defaultSession.webRequest` capture streamed to a separate window; `toggle-request-debug` IPC), the **system tray** (Show/Hide + Quit), the optional **global show/hide hotkey** (Ctrl/Cmd+Shift+Space, `setHotkeyEnabled`), the **application menu** (standard roles + a Help → "About ninja-quick" item that sends `show-about` to the renderer's own About modal; version via `get-app-info`), and the single-instance lock |
 | `lib/ninja-api.js` | poe.ninja JSON API client — league detection, adaptive endpoint/type resolution, normalized item shape |
 | `lib/category-discovery.js` | Live category-list scraper — hidden `BrowserWindow`, extracts category slugs+labels from the real economy-page nav; the freshness layer on top of `lib/categories.js` |
 | `lib/categories.js` | Committed, curated category map per game — the source of truth on a fresh install; regenerate via `npm run generate-categories` |
-| `preload.js` | Secure IPC bridge — exposes `ninjaApi.getCachedData()`, `getLiveCategories()`, `getLeagues()`, `startFetch()`, `fetchCategory()`, `openExternal()`, `setZoomFactor()`, `clearCache()`, `setHotkeyEnabled()`, `toggleRequestDebug()`, `isRequestDebugOpen()`, `onFetchProgress()`, `onUpdateDownloaded()`, `restartToUpdate()` to renderer |
+| `preload.js` | Secure IPC bridge — exposes `ninjaApi.getCachedData()`, `getLiveCategories()`, `getLeagues()`, `startFetch()`, `fetchCategory()`, `openExternal()`, `setZoomFactor()`, `clearCache()`, `setHotkeyEnabled()`, `toggleRequestDebug()`, `isRequestDebugOpen()`, `getMechanicMap()`, `onFetchProgress()`, `onUpdateDownloaded()`, `restartToUpdate()`, `getAppInfo()`, `onShowAbout()` to renderer |
 | `renderer/index.html` | Game switcher (2 tabs, POE 2 active by default), active label, search input + refresh/settings buttons, category sidebar + results area side by side |
-| `renderer/renderer.js` | Pure browser-side logic — game switching, category sidebar (incl. per-row force-refresh icon + the "⚔ Mechanic Rewards" entry), the Mechanic Rewards multi-select view (grouping/merge toggle, value sort, consumables filter, POE2 tablet detection → "🪧 in maps" badge + gap banner), the exchange-rate ticker + Movers & Shakers board, per-row liquidity dot / favorites gain-loss / open-on-trade (⇄), compact-density + skeleton loaders, 300ms debounced search, favorites, price alerts, settings panel (incl. the web-request debug toggle), fuzzy search fallback, keyboard navigation |
+| `renderer/renderer.js` | Pure browser-side logic — game switching, category sidebar (incl. per-row force-refresh icon + the "⚔ Mechanic Rewards" entry), the Mechanic Rewards multi-select view (grouping/merge toggle, value sort, consumables filter, POE2 tablet detection → "🪧 in maps" badge + gap banner), the exchange-rate ticker + Movers & Shakers board, per-row liquidity dot / favorites gain-loss / open-on-trade (⇄), compact-density + skeleton loaders, 300ms debounced search, favorites, price alerts, settings panel (incl. the web-request debug toggle) + **Manage Alerts** sub-view, the shared error/info banner (fetch failure vs. empty new league vs. rate-limit notice), search-history dropdown + clear (×) button + Ctrl/Cmd+K / `/` focus shortcut, league-selection fallback, the About modal, fuzzy search fallback, keyboard navigation |
 | `renderer/styles.css` | Ledger theme (default, PoE-material palette) plus several other selectable themes, colors only; active tab gets glow effect; focused rows get accent outline. Also owns the item-list **grid**: `.category-items` defines the column tracks, `.item-row` is a `subgrid` so columns align + autofit; `body.columns-right` / `body.density-compact` retarget those tracks/rows |
 | `renderer/debug.html` · `debug.js` · `debug-preload.js` | The **web-request debug window** — a separate `BrowserWindow` (its own `contextIsolation:true` preload) that live-lists every HTTP request the app makes (method/status/type/duration/size/host/URL), with filter, Clear, and tail-follow autoscroll. Opened via Settings; capture attaches on open / detaches on close (`main.js` `webRequest`) |
 | `data/item-descriptions.json` | Committed static item-description data for currency-type categories (see "Item-description tooltips" above) — regenerate with `scripts/discover-currency-descriptions.js` |
@@ -327,6 +362,27 @@ not a bug.
   attaches only while the window is open. Note: this shows the **running app**'s traffic — the offline
   `discover-*` maintenance scripts run as separate processes, so their wiki requests aren't shown here
   (they log to console + their own `.log` file instead)
+- **Search conveniences**: `Ctrl/Cmd+K` always focuses search; `/` does too unless you're already
+  typing in an input (neither steals focus from an open modal). A **search-history dropdown**
+  (prefix-filtered recent searches, `role="listbox"`) and a **clear (×)** button hang off the search
+  input's wrapper.
+- **Status + banner**: the status line distinguishes "no data yet" / "failed to load" / "showing
+  cached data (age)"; one dismissable `#error-banner` (`role="alert"`) is shared by real fetch errors,
+  the informational empty-new-league notice, and the (currently disabled) refresh rate-limit notice.
+  Loading regions set `aria-busy` while the current game has a fetch in flight.
+- **Manage Alerts** (Settings → Manage Alerts, `alertsViewOpen`): every price alert across both
+  games, with per-alert arm/disarm, remove, and bulk enable/disable.
+- **League fallback**: a saved league that poe.ninja no longer lists (retired temp league) falls
+  back to the first league poe.ninja lists (the current temp league) in `detectLeagues`, instead of
+  loading an empty view.
+- Sidebar category rows are keyboard-reachable; rows that also show the inline ⟳ action avoid
+  nested-button ARIA.
+- **Tray / hotkey / About**: the app lives in the system tray (click toggles the window), an optional
+  global **Ctrl/Cmd+Shift+Space** show/hide hotkey (Settings), and Help → About ninja-quick opens an
+  in-app About modal (version from `app.getVersion()`, never hardcoded).
+- **Screenshots** of every major feature, theme, and toggle live in `docs/screenshots/` (captured
+  with the `run-ninja-quick` driver; `sswin` screenshots secondary windows like the debug window).
+  Re-capture the affected ones when a UI change makes them stale.
 
 ## Build & Run Commands
 

@@ -46,6 +46,7 @@ renders correctly; a real layout regression (see Gotchas) was caught only by loo
 |---|---|
 | `launch [dev]` | launch the app; pass `dev` to also open DevTools (see Gotcha below first) |
 | `ss [name]` | screenshot -> `C:/tmp/shots/<name>.png` |
+| `sswin [idx] [name]` | screenshot a secondary window by its index in `app.windows()` (default `1`), e.g. the web-request debug window; `ss` always targets the main window |
 | `click <css-sel>` | click element via DOM `.click()`, not coordinates |
 | `type <text>` / `press <key>` | keyboard input |
 | `wait <css-sel>` | wait for element, 10s timeout |

@@ -12,6 +12,8 @@
   skipped indefinitely, never picking up prices once they went live). Partially-populated leagues
   (some prices, no currency market yet) are unaffected and show their data as it arrives.
 
+## 1.1.6 — 2026-07-19
+
 - **Accessibility, search shortcuts, and error banner** — loading states are announced via
   `aria-busy`, `Ctrl+K`/`/` focuses search (skipped while a modal has focus), and a dismissable error
   banner distinguishes "no data yet" from "failed to load" from "showing cached data." Search also

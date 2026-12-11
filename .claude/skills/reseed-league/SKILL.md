@@ -11,6 +11,23 @@ mechanics/uniques every few months. Several committed datasets must be regenerat
 hand-curated ones, re-verified. All of these run **Electron as a real GUI/Node-with-Electron
 process**, so `ELECTRON_RUN_AS_NODE` must be unset first (the `guard-electron` hook enforces this).
 
+## League launch: wait for prices before some of these steps
+
+Right after a league launches, poe.ninja lists it but has **no economy data** yet. Some steps below
+read live category data, so running them against an empty league **wipes the committed files**:
+
+- **Safe at launch:** step 1 (`generate-categories`, which picks up the new league's category slugs)
+  and step 4 (the mechanic-drops seed, which comes from the wikis).
+- **Wait until prices exist:** step 3 (`discover-currency-descriptions.js` writes a near-empty
+  `data/item-descriptions.json`; one run went from 14,504 lines to 3) and step 2 (`discover-api.js`
+  rewrites `docs/api-endpoints.md` with endpoint noise only and drops the hand-written "Quirks"
+  section). If either has already run, `git checkout` the file rather than committing it.
+- The mechanic-drops **coverage check** and the Mechanic Rewards ranking show "—" everywhere until
+  prices exist. A green `npm test` doesn't cover them during launch week.
+
+The app copes with the empty window by itself (see AGENTS.md, "League start: the empty-economy
+window"), so the work at launch is only the safe reseeds.
+
 ## Order of operations
 
 Run from the repo root, each with `unset ELECTRON_RUN_AS_NODE &&` prefixed:
