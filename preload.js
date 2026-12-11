@@ -17,8 +17,9 @@ contextBridge.exposeInMainWorld('ninjaApi', {
     ipcRenderer.invoke('get-mechanic-map', gameKey),
 
   // Fetching
-  startFetch: (gameKey, league) =>
-    ipcRenderer.invoke('start-fetch', gameKey, league),
+  // `priority` (optional): category slugs to fetch first (the user's favorited categories).
+  startFetch: (gameKey, league, priority) =>
+    ipcRenderer.invoke('start-fetch', gameKey, league, priority),
   fetchCategory: (gameKey, league, cat) =>
     ipcRenderer.invoke('fetch-category', gameKey, league, cat),
 

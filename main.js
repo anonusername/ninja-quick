@@ -539,12 +539,12 @@ ipcMain.handle('get-live-categories', async (_event, gameKey, leagueSlug) => {
 // instead of silently reusing — and discarding — whatever the previous league's fetch was doing.
 const fetchLocks = {};
 
-ipcMain.handle('start-fetch', (_event, gameKey, leagueSlug) => {
+ipcMain.handle('start-fetch', (_event, gameKey, leagueSlug, priority) => {
   if (!leagueSlug) return Promise.resolve({ error: 'No league set' });
   const lockKey = `${gameKey}:${leagueSlug}`;
   if (fetchLocks[lockKey]) return fetchLocks[lockKey];
 
-  const run = runFullFetch(gameKey, leagueSlug).finally(() => {
+  const run = runFullFetch(gameKey, leagueSlug, Array.isArray(priority) ? priority : []).finally(() => {
     fetchLocks[lockKey] = null;
   });
   fetchLocks[lockKey] = run;
@@ -609,12 +609,17 @@ ipcMain.handle('set-hotkey-enabled', (_event, enabled) => {
 
 // ── Data Fetching ──────────────────────────
 
-async function runFullFetch(gameKey, leagueSlug) {
+async function runFullFetch(gameKey, leagueSlug, priority = []) {
   const league = resolveDisplayName(gameKey, leagueSlug);
   // Live-discovered list (falls back to the static one) — a newly-added category should actually
   // get its data fetched, not just show up as a sidebar entry with nothing behind it.
   const { categories: liveCategories } = await getLiveCategories(gameKey, leagueSlug);
-  const categories = liveCategories.map((c) => c.slug);
+  let categories = liveCategories.map((c) => c.slug);
+  // Favorited categories first (only those that exist in the list); everything else keeps its order.
+  if (priority.length > 0) {
+    const first = priority.filter((s, i) => priority.indexOf(s) === i && categories.includes(s));
+    categories = [...first, ...categories.filter((s) => !first.includes(s))];
+  }
   const staggerMs = Math.max(MIN_STAGGER_MS, FULL_REFRESH_SPREAD_MS / categories.length);
 
   try {

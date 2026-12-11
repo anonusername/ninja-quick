@@ -214,9 +214,20 @@ function favoriteDelta(category, item) {
   return `<span class="item-fav-delta ${dir}" title="Since you favorited it (${trimNumber(base.amount)} ${base.unit})">${arrow}${trimNumber(Math.abs(pct))}%</span>`;
 }
 
-/** Resolve the current game's favorited keys into live item data, skipping any favorite whose
- * category/name no longer exists in the cache (e.g. after an upstream category rename) rather
- * than showing it as broken. */
+/** Distinct category slugs behind the game's favorites (used to prioritise + refresh them). */
+function favoriteCategorySlugs(game) {
+  const slugs = new Set();
+  for (const key of favorites[game] || []) {
+    const sep = key.indexOf('::');
+    if (sep > 0) slugs.add(key.slice(0, sep));
+  }
+  return [...slugs];
+}
+
+/** Resolve the game's favorited keys into live item data. A favorite whose item can't be resolved
+ * (category not fetched yet / mid-refresh, or the item isn't priced in this league) is NOT dropped —
+ * it comes back as `{category, name, missing: true, reason}` so it never silently vanishes from the
+ * list. Callers that need only live items filter `!missing`. */
 function getFavoriteItems(game) {
   const gameData = cachedData[game] || {};
   const result = [];
@@ -226,7 +237,17 @@ function getFavoriteItems(game) {
     const name = key.slice(sep + 2);
     const entry = gameData[category];
     const item = entry && Array.isArray(entry.items) && entry.items.find((i) => i.name === name);
-    if (item) result.push({ item, category });
+    if (item) {
+      result.push({ item, category });
+    } else {
+      const loading = !!categoryRefreshing[category] || !entry || !Array.isArray(entry.items);
+      result.push({
+        category,
+        name,
+        missing: true,
+        reason: loading ? 'loading…' : `not priced in ${leagueDisplayName(game, currentLeague[game])}`,
+      });
+    }
   }
   return result;
 }
@@ -572,7 +593,7 @@ async function primeActiveLeagues() {
       fetching[game] = true;
       if (currentGame === game) resultsContainer.setAttribute('aria-busy', 'true');
       try {
-        await window.ninjaApi.startFetch(game, leagueSlug);
+        await window.ninjaApi.startFetch(game, leagueSlug, favoriteCategorySlugs(game));
       } finally {
         fetching[game] = false;
       }
@@ -832,6 +853,36 @@ function pushRecentSearch(query) {
   const recent = getRecentSearches().filter((q) => q !== query);
   recent.unshift(query);
   localStorage.setItem('ninja_recent_searches', JSON.stringify(recent.slice(0, 8)));
+  renderRecentSearchesBar();
+}
+
+/** Persistent recent-searches chip bar under the search field (index.html #recent-searches-bar),
+ * visible in every view; re-rendered from localStorage whenever the list changes. Hidden when empty. */
+function recentBarEnabled(game) {
+  return localStorage.getItem(`ninja_recent_bar_${game}`) !== 'off'; // default ON
+}
+
+function renderRecentSearchesBar() {
+  const bar = document.getElementById('recent-searches-bar');
+  if (!bar) return;
+  const recent = recentBarEnabled(currentGame) ? getRecentSearches() : [];
+  bar.innerHTML = '';
+  bar.hidden = recent.length === 0;
+  if (recent.length === 0) return;
+  const label = document.createElement('span');
+  label.className = 'recent-searches-label';
+  label.textContent = 'Recent:';
+  bar.appendChild(label);
+  recent.forEach((q) => {
+    const chip = document.createElement('button');
+    chip.className = 'recent-chip';
+    chip.textContent = q;
+    chip.addEventListener('click', () => {
+      searchInput.value = q;
+      renderResults(q);
+    });
+    bar.appendChild(chip);
+  });
 }
 
 // ── Item-description tooltip ────────────────
@@ -1005,7 +1056,8 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
   row.querySelector('.item-favorite').addEventListener('click', (e) => {
     e.stopPropagation();
     toggleFavorite(currentGame, category, item.name);
-    renderForQuery(searchInput.value.trim().toLowerCase());
+    suppressFavRefresh = true; // a pin/unpin re-render isn't "landing on" Search All
+    try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressFavRefresh = false; }
   });
 
   row.querySelector('.item-alert').addEventListener('click', (e) => {
@@ -1324,6 +1376,7 @@ function selectSuperCategory(key) {
   searchInput.placeholder = placeholderForScope(categoryScope);
   renderCategorySidebar();
   renderResults('');
+  if (key === 'search-all') refreshFavoriteCategories(currentGame);
 }
 
 /** Clicking a sidebar category immediately shows its full item list (like poe.ninja's own nav),
@@ -1388,6 +1441,7 @@ async function selectSidebarCategory(slug) {
   if (savedUnit && ['Auto', 'Chaos', 'Divine', 'Exalted'].includes(savedUnit)) displayUnit = savedUnit;
   if (unitSelect) unitSelect.value = displayUnit;
 
+  renderRecentSearchesBar();
   favorites.poe1 = loadFavorites('poe1');
   favorites.poe2 = loadFavorites('poe2');
   favBaselines.poe1 = loadFavBaselines('poe1');
@@ -1536,6 +1590,7 @@ function switchGame(game) {
   alertsViewOpen = false;
   localStorage.setItem('ninja_game', game);
   applyGameSwitch(game);
+  renderRecentSearchesBar();
   pointMechanicRefs(); // Mechanic Rewards refs follow the active game (POE1/POE2 have different maps)
   renderRateTicker();
   updateWindowTitle();
@@ -1663,7 +1718,7 @@ leagueSelect.addEventListener('change', async () => {
   fetching[game] = true;
   dataStatus.textContent = `Fetching ${game.toUpperCase()} (${selected})…`;
   try {
-    await window.ninjaApi.startFetch(game, selected);
+    await window.ninjaApi.startFetch(game, selected, favoriteCategorySlugs(game));
   } finally {
     fetching[game] = false;
     if (currentGame === game) updateStatus();
@@ -2221,11 +2276,20 @@ function renderResults(query) {
       ? allCategories.filter(([cat]) => cat === categoryScope)
       : allCategories;
   let totalMatches = 0;
+  let favMatchCount = 0; // favorites shown above Search All's merged list (don't count toward "no results")
 
   if (superCat) {
     // One merged, flat list across every member category (per your choice) — same
     // cross-category-flattening pattern getFavoriteItems/'__favorites' already uses, just sourced
     // from getSuperCategoryItems instead of the favorites set.
+    if (superCat.key === 'search-all') {
+      searchAllView = 'list';
+      const favSection = buildFavoritesSection(query, () => renderResults(query));
+      if (favSection) {
+        resultsContainer.appendChild(favSection);
+        favMatchCount = favSection.dataset.count ? Number(favSection.dataset.count) : 0;
+      }
+    }
     const merged = sortByAmount(getSuperCategoryItems(superCat, query), globalSortMode, (pair) => pair.item.amount);
     totalMatches = merged.length;
     const limitKey = SUPER_SCOPE_PREFIX + superCat.key;
@@ -2278,7 +2342,7 @@ function renderResults(query) {
     }
   }
 
-  if (totalMatches === 0) {
+  if (totalMatches === 0 && favMatchCount === 0) {
     // Exact substring search found nothing — fall back to fuzzy matching (typo tolerance) rather
     // than immediately declaring "no results". Deliberately narrow: this is the ONLY place Fuse
     // is used, so the fast exact-match path above (and its highlighting) is untouched.
@@ -2373,6 +2437,7 @@ const RESETTABLE_SETTINGS = [
   () => localStorage.removeItem('ninja_recent_searches'),
   () => { localStorage.removeItem('ninja_density'); applyDensity(); },
   () => { localStorage.removeItem('ninja_columns'); applyColumns(); },
+  () => { localStorage.removeItem('ninja_recent_bar_poe1'); localStorage.removeItem('ninja_recent_bar_poe2'); renderRecentSearchesBar(); },
   () => { refreshHistory = {}; localStorage.removeItem('ninja_refresh_history'); },
 ];
 
@@ -2579,6 +2644,22 @@ function renderSettings() {
   columnsRow.appendChild(columnsCheckbox);
   box.appendChild(columnsRow);
 
+  // Recent-searches bar visibility — separate toggle per game (the list itself is shared)
+  for (const game of ['poe1', 'poe2']) {
+    const row = document.createElement('label');
+    row.className = 'settings-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = recentBarEnabled(game);
+    cb.addEventListener('change', () => {
+      localStorage.setItem(`ninja_recent_bar_${game}`, cb.checked ? 'on' : 'off');
+      renderRecentSearchesBar();
+    });
+    row.innerHTML = `<span>Show recent searches bar — ${game === 'poe1' ? 'POE 1' : 'POE 2'}</span>`;
+    row.appendChild(cb);
+    box.appendChild(row);
+  }
+
   // Notifications master toggle
   const notifRow = document.createElement('label');
   notifRow.className = 'settings-row';
@@ -2644,6 +2725,7 @@ function renderSettings() {
         console.error(`${label} failed:`, err);
         dataStatus.textContent = `${label} failed: ${err.message}`;
       }
+      renderRecentSearchesBar(); // reset actions may have cleared recents
       renderSettings();
     });
     row.appendChild(btn);
@@ -2852,8 +2934,12 @@ function showOverview() {
   updateSearchClearButton();
   hideSearchHistoryDropdown();
   categoryScope = SEARCH_ALL_SCOPE;
+  searchAllView = 'overview';
   renderCategorySidebar();
   const gameData = cachedData[currentGame] || {};
+  // Every landing on Search All re-fetches the favorites' categories (not rate-limited, in-flight
+  // deduped); the re-render it triggers sets suppressFavRefresh so this can't loop.
+  if (!suppressFavRefresh) refreshFavoriteCategories(currentGame);
 
   if (!hasEconomyData(gameData)) {
     // Distinct "nothing to show" cases — critically, don't sit on a never-resolving skeleton when
@@ -2861,38 +2947,32 @@ function showOverview() {
     // Order matters: a real fetch failure must win even when no categories are cached yet, otherwise
     // a first-launch network error would be masked as "still loading". Fetch in flight → skeletons;
     // load failure → connection message; nothing fetched yet → skeletons (brief pre-prime window);
-    // otherwise fetched-but-empty → the new-league notice.
+    // otherwise fetched-but-empty → the new-league notice. Favorites stay visible above it either way.
     const skeleton = `<div class="results-loading"><p>Fetching economy data…</p>${skeletonRows(8, 'skeleton-result')}</div>`;
+    let html;
     if (fetching[currentGame]) {
-      resultsContainer.innerHTML = skeleton;
+      html = skeleton;
     } else if (lastFetchError[currentGame]) {
-      resultsContainer.innerHTML = `<div class="empty-state"><p>Couldn't load economy data — check your connection and try Refresh.</p></div>`;
+      html = `<div class="empty-state"><p>Couldn't load economy data — check your connection and try Refresh.</p></div>`;
     } else if (categoryEntries(gameData).length === 0) {
-      resultsContainer.innerHTML = skeleton;
+      html = skeleton;
     } else {
       const league = leagueDisplayName(currentGame, currentLeague[currentGame]);
-      resultsContainer.innerHTML = `<div class="empty-state empty-state-league"><div>` +
+      html = `<div class="empty-state empty-state-league"><div>` +
         `<p class="empty-state-title">No economy data for ${escapeHtml(league)} yet</p>` +
         `<p>This league just started — poe.ninja publishes prices once trading gets going. ` +
         `The app re-checks on each launch and background refresh; use Refresh to check now.</p></div></div>`;
     }
+    resultsContainer.innerHTML = html;
+    const favSection = buildFavoritesSection('', () => showOverview());
+    if (favSection) resultsContainer.insertBefore(favSection, resultsContainer.firstChild);
     return;
   }
 
   resultsContainer.innerHTML = '';
 
-  const favoriteItems = getFavoriteItems(currentGame);
-  if (favoriteItems.length > 0) {
-    const rates = gameData.__meta && gameData.__meta.rates;
-    const limit = categoryRenderLimit['__favorites'] || RENDER_CAP;
-    const section = buildCollapsibleSection('__favorites', '★ Favorites', favoriteItems.length, '', (itemsDiv) => {
-      favoriteItems.slice(0, limit).forEach(({ item, category }) => {
-        itemsDiv.appendChild(buildItemRow(item, category, '', rates));
-      });
-      appendShowMoreIfNeeded(itemsDiv, '__favorites', favoriteItems.length, limit, () => showOverview());
-    });
-    resultsContainer.appendChild(section);
-  }
+  const favSection = buildFavoritesSection('', () => showOverview());
+  if (favSection) resultsContainer.appendChild(favSection);
 
   // Movers & Shakers — biggest 7-day gainers/losers across the league (see getMovers's value floor).
   const rates = gameData.__meta && gameData.__meta.rates;
@@ -2909,29 +2989,114 @@ function showOverview() {
     resultsContainer.appendChild(section);
   }
 
-  const recentSearches = getRecentSearches();
-  if (recentSearches.length > 0) {
-    const recentDiv = document.createElement('div');
-    recentDiv.className = 'recent-searches';
-    recentDiv.innerHTML = `<span class="recent-searches-label">Recent:</span>`;
-    recentSearches.forEach((q) => {
-      const chip = document.createElement('button');
-      chip.className = 'recent-chip';
-      chip.textContent = q;
-      chip.addEventListener('click', () => {
-        searchInput.value = q;
-        renderResults(q);
-      });
-      recentDiv.appendChild(chip);
-    });
-    resultsContainer.appendChild(recentDiv);
-  }
-
-  if (favoriteItems.length === 0 && recentSearches.length === 0) {
+  if (resultsContainer.children.length === 0) {
     resultsContainer.innerHTML = `<div class="empty-state"><p>Pin a favorite or search to see it here — browse categories on the left.</p></div>`;
   }
 
   updateStatus(); // clears any stale status text left over from a previous search (e.g. "no exact match…")
+}
+
+// ── Favorites on Search All ─────────────────
+
+// Which Search All presentation is on screen ('overview' | 'list'), so a post-refresh re-render
+// can restore the same one instead of collapsing the merged list back into the overview.
+let searchAllView = 'overview';
+// Set around re-renders that must NOT re-trigger refreshFavoriteCategories (its own post-fetch
+// re-render, and pin/unpin re-renders) — this is the infinite-loop guard.
+let suppressFavRefresh = false;
+let favRefreshInFlight = null;
+
+/** The "★ Favorites" collapsible section (live rows + greyed placeholders for unresolved ones), or
+ * null when there's nothing to show. With a `query`, only favorites whose name matches it. */
+function buildFavoritesSection(query, onShowMore) {
+  const gameData = cachedData[currentGame] || {};
+  const rates = gameData.__meta && gameData.__meta.rates;
+  const q = (query || '').toLowerCase();
+  const favoriteItems = getFavoriteItems(currentGame).filter((f) =>
+    !q || (f.missing ? f.name : f.item.name).toLowerCase().includes(q));
+  if (favoriteItems.length === 0) return null;
+  const limit = categoryRenderLimit['__favorites'] || RENDER_CAP;
+  const section = buildCollapsibleSection('__favorites', '★ Favorites', favoriteItems.length, '', (itemsDiv) => {
+    favoriteItems.slice(0, limit).forEach((f) => {
+      itemsDiv.appendChild(f.missing
+        ? buildMissingFavoriteRow(f, q)
+        : buildItemRow(f.item, f.category, q, rates));
+    });
+    appendShowMoreIfNeeded(itemsDiv, '__favorites', favoriteItems.length, limit, onShowMore);
+  });
+  section.dataset.count = String(favoriteItems.length);
+  return section;
+}
+
+/** Greyed placeholder for a favorite with no live price row: name + category + reason; ★ unpins. */
+function buildMissingFavoriteRow({ category, name, reason }, query) {
+  const row = document.createElement('div');
+  row.className = 'item-row item-missing';
+  row.dataset.itemName = name;
+  row.dataset.category = category;
+  row.innerHTML = `
+    <span class="item-name">${query ? highlightText(name, query) : escapeHtml(name)}</span>
+    <span class="item-trend"></span>
+    <span class="item-price"></span>
+    <span class="item-change-cell"></span>
+    <span class="item-tag-cell"><span class="item-mechanic-tag">${escapeHtml(formatCategoryName(category))}</span></span>
+    <span class="item-actions">
+      <button class="item-favorite active" title="Unpin from favorites">★</button>
+    </span>
+    <span class="item-missing-reason">${escapeHtml(reason)}</span>
+  `;
+  row.querySelector('.item-favorite').addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleFavorite(currentGame, category, name);
+    suppressFavRefresh = true;
+    try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressFavRefresh = false; }
+  });
+  return row;
+}
+
+/** Re-fetch every category the game's favorites live in (parallel, ONE reload/alert-check/re-render
+ * afterwards). Not rate-limited and button-less — runs on every landing on Search All. Slugs already
+ * mid-refresh are skipped; a module-level in-flight promise stops rapid clicks stacking. */
+function refreshFavoriteCategories(game) {
+  if (favRefreshInFlight) return favRefreshInFlight;
+  const league = currentLeague[game];
+  if (!league) return Promise.resolve();
+  const slugs = favoriteCategorySlugs(game).filter((slug) => !categoryRefreshing[slug]);
+  if (slugs.length === 0) return Promise.resolve();
+
+  for (const slug of slugs) categoryRefreshing[slug] = true;
+  // Show 'loading…' placeholders for anything not cached yet, right away.
+  if (currentGame === game && categoryScope === SEARCH_ALL_SCOPE && !settingsOpen && getFavoriteItems(game).some((f) => f.missing)) rerenderSearchAll();
+  favRefreshInFlight = (async () => {
+    try {
+      await Promise.all(slugs.map((slug) => window.ninjaApi.fetchCategory(game, league, slug)
+        .catch((err) => console.error(`refreshFavoriteCategories(${slug}) failed:`, err))));
+      const freshCache = await reloadCache(game);
+      checkAlerts(game, freshCache);
+    } catch (err) {
+      console.error('refreshFavoriteCategories failed:', err);
+    } finally {
+      for (const slug of slugs) categoryRefreshing[slug] = false;
+      favRefreshInFlight = null;
+    }
+    if (currentGame === game && currentLeague[game] === league && categoryScope === SEARCH_ALL_SCOPE && !settingsOpen) {
+      rerenderSearchAll();
+    }
+  })();
+  return favRefreshInFlight;
+}
+
+/** Re-render whichever Search All presentation is showing, without re-triggering the refresh. */
+function rerenderSearchAll() {
+  const q = searchInput.value.trim().toLowerCase();
+  if (q.length === 1) return;
+  suppressFavRefresh = true;
+  try {
+    if (q.length >= 2 || searchAllView === 'list') renderResults(q);
+    else showOverview();
+  } finally {
+    suppressFavRefresh = false;
+  }
 }
 
 // Manual per-category/per-super-category refreshes are throttled per league+game so a user (or a
@@ -3224,7 +3389,7 @@ async function startFetchIfEmpty(game, league) {
     resultsContainer.setAttribute('aria-busy', 'true');
   }
   try {
-    await window.ninjaApi.startFetch(game, league);
+    await window.ninjaApi.startFetch(game, league, favoriteCategorySlugs(game));
     lastFetchError[game] = null; // clears any previously-shown "Failed to load" for this game
     if (game === currentGame) dismissError();
   } catch (err) {
@@ -3250,7 +3415,7 @@ btnRefresh.addEventListener('click', () => {
     resultsContainer.setAttribute('aria-busy', 'true');
     dismissError(); // a manual refresh is the user's own retry — clear any stale failure banner
     // Fire in background — onFetchProgress will reload cache as categories complete
-    window.ninjaApi.startFetch(game, league)
+    window.ninjaApi.startFetch(game, league, favoriteCategorySlugs(game))
       .then(() => { lastFetchError[game] = null; })
       .catch((err) => {
         console.error(`Manual refresh(${game}/${league}) failed:`, err);
@@ -3292,7 +3457,7 @@ function startRefreshTimer() {
     }
     try {
       for (const { game, leagueSlug } of targets) {
-        await window.ninjaApi.startFetch(game, leagueSlug);
+        await window.ninjaApi.startFetch(game, leagueSlug, favoriteCategorySlugs(game));
       }
     } catch (err) {
       // Don't let a rejected startFetch (e.g. a main-process error) skip the cache reload below —
