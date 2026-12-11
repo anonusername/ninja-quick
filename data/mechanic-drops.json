@@ -464,6 +464,12 @@
       "consumables": [
         {
           "category": "temples"
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "incursion-thread"
+          ]
         }
       ],
       "sources": [
@@ -519,7 +525,14 @@
     },
     "abyss": {
       "label": "Abyss",
-      "consumables": [],
+      "consumables": [
+        {
+          "category": "threads",
+          "ids": [
+            "abyss-thread"
+          ]
+        }
+      ],
       "sources": [
         {
           "name": "Abyssal Liches",
@@ -539,6 +552,12 @@
       "consumables": [
         {
           "category": "oils"
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "blight-thread"
+          ]
         }
       ],
       "sources": [
@@ -591,7 +610,14 @@
     },
     "ultimatum": {
       "label": "Ultimatum",
-      "consumables": [],
+      "consumables": [
+        {
+          "category": "threads",
+          "ids": [
+            "ultimatum-thread"
+          ]
+        }
+      ],
       "sources": [
         {
           "name": "The Trialmaster",
@@ -614,6 +640,12 @@
       "consumables": [
         {
           "category": "omens"
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "ritual-thread"
+          ]
         }
       ],
       "sources": [
@@ -751,6 +783,12 @@
       "consumables": [
         {
           "category": "artifacts"
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "expedition-thread"
+          ]
         }
       ],
       "sources": [
@@ -777,6 +815,12 @@
             "uber-timeless-eternal-emblem",
             "uber-timeless-karui-emblem",
             "uber-timeless-vaal-emblem"
+          ]
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "legion-thread"
           ]
         }
       ],
@@ -850,6 +894,12 @@
       "consumables": [
         {
           "category": "beasts"
+        },
+        {
+          "category": "threads",
+          "ids": [
+            "bestiary-thread"
+          ]
         }
       ],
       "sources": [
@@ -867,7 +917,14 @@
     },
     "breach": {
       "label": "Breach",
-      "consumables": [],
+      "consumables": [
+        {
+          "category": "threads",
+          "ids": [
+            "breach-thread"
+          ]
+        }
+      ],
       "sources": [
         {
           "name": "Breachlords",
@@ -909,6 +966,41 @@
             "Xoph's Heart",
             "Xoph's Inception",
             "Xoph's Nurture"
+          ]
+        }
+      ]
+    },
+    "betrayal": {
+      "label": "Betrayal",
+      "consumables": [
+        {
+          "category": "threads",
+          "ids": [
+            "betrayal-thread"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "name": "Catarina / Syndicate Hideout",
+          "kind": "encounter",
+          "uniques": [
+            "Cloak of Tawm'r Isley"
+          ]
+        }
+      ]
+    },
+    "covens": {
+      "label": "Covens",
+      "consumables": [],
+      "sources": [
+        {
+          "name": "The Coven Queen",
+          "kind": "pinnacle-boss",
+          "uniques": [
+            "Bane of the Apostate",
+            "Veil of Flesh",
+            "The Covetous Dark"
           ]
         }
       ]

@@ -72,6 +72,15 @@ game+category rather than hardcoding one shape); if you change that file, preser
 6. **Change-percent field name also varies by casing:** POE2 rows use `sparkline.totalChange` (lowercase
    `l`); POE1 `stash` rows use `sparkLine.totalChange` (capital `L`). Check both.
 
+7. **PoE1 Covens (3.30) categories — confirmed by capturing the live pages' traffic (2026-12-11):**
+   `viscera` -> `stash` family, `type=Viscera` (729 rows, numeric per-league ids); `scrying-orbs` ->
+   `stash` family, `type=ScryingOrb` (singular); `corpses` -> `stash`, `type=Corpse`; `flasks` -> `stash`,
+   `type=Flask`; `threads` -> `exchange` family, `type=Thread` (10 rows, stable slug ids such as
+   `abyss-thread`). All five are found by the existing adaptive resolver (plural/last-word-singular
+   variants x both families) with no seed needed. Because `viscera`/`scrying-orbs`/`corpses`/`flasks`
+   are stash-family their ids are unstable numerics, so they can't be used in Mechanic Rewards `ids`
+   subsets. A wrong-family probe (e.g. `exchange` + `Viscera`) returns 200 with empty `lines`.
+
 ## Raw discovery output
 
 Distinct JSON endpoints observed by the automated probe: **12**
