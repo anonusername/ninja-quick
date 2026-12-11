@@ -871,7 +871,11 @@ function getRecentSearches(game) {
   }
 }
 
+// Set while a re-render replays an existing query (e.g. switchGame) so it isn't recorded as a new search.
+let suppressRecentPush = false;
+
 function pushRecentSearch(game, query) {
+  if (suppressRecentPush) return;
   const recent = getRecentSearches(game).filter((q) => q !== query);
   recent.unshift(query);
   localStorage.setItem(recentKey(game), JSON.stringify(recent.slice(0, 8)));
@@ -1618,7 +1622,10 @@ function switchGame(game) {
   renderRateTicker();
   updateWindowTitle();
   updateStatus();
-  renderForQuery(searchInput.value.trim().toLowerCase());
+  // Re-showing a leftover query in the new game isn't a search typed there — don't record it in this
+  // game's (per-game) recent searches.
+  suppressRecentPush = true;
+  try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressRecentPush = false; }
   reevaluateBanner();  // the banner is app-wide but league-specific — re-sync it to the new game
   if (liveCategories[game].length === 0) loadLiveCategories(game).catch((err) => console.error('loadLiveCategories error:', err));
   else renderCategorySidebar();
