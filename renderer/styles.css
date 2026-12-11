@@ -1660,6 +1660,35 @@ mark {
   border-bottom: 1px solid var(--coolgrey-700);
 }
 
+/* Persistent bar directly under the search row — one horizontally scrolling line, every view. */
+.recent-searches-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--coolgrey-700);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.recent-searches-bar[hidden] { display: none; }
+.recent-searches-bar .recent-chip,
+.recent-searches-bar .recent-searches-label { flex: 0 0 auto; white-space: nowrap; }
+
+/* Favorite with no live price row (loading / not priced in this league) */
+.item-row.item-missing { opacity: 0.6; cursor: default; }
+.item-row.item-missing .item-name { color: var(--text-muted); }
+.item-missing-reason {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
 .recent-searches-label {
   font-size: 11px;
   color: var(--text-muted);
