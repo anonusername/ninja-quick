@@ -136,7 +136,10 @@ async function runTests() {
   console.log(`  Found ${poe1Leagues.length} POE1 leagues: ${poe1Leagues.map((l) => l.displayName).join(', ')}`);
 
   // ═══ Test 3: POE2 Currency Fetch ══════
-  const poe2League = poe2Leagues[0].displayName;
+  // POE2's newest temp league (poe2Leagues[0]) can be just-launched with no prices yet, so the
+  // structural POE2 checks run against "Early Access" (always priced) when poe.ninja lists it,
+  // falling back to the first league otherwise.
+  const poe2League = (poe2Leagues.find((l) => l.displayName === 'Early Access') || poe2Leagues[0]).displayName;
   console.log(`\n═══ Test 3: POE2 Currency (${poe2League}) ═══`);
   const poe2Currency = await api.fetchCategory('poe2', poe2League, 'currency');
   assert(poe2Currency.length > 20, `POE2 currency: ${poe2Currency.length} items (>20)`);
