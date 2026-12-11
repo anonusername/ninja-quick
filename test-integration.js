@@ -323,8 +323,8 @@ async function runTests() {
   // `ids` subsets only work on EXCHANGE-family categories (rows keyed by a stable slug id). Stash-family
   // categories (unique-*, invitations, temples, …) have unstable per-league NUMERIC ids, so an `ids`
   // filter there silently matches nothing. Expand this allowlist only after confirming a category is
-  // exchange-family (see docs/api-endpoints.md). Currently only `fragments` uses ids (POE1).
-  const IDS_ALLOWED = new Set(['fragments']);
+  // exchange-family (see docs/api-endpoints.md). Currently `fragments` and `threads` use ids (POE1).
+  const IDS_ALLOWED = new Set(['fragments', 'threads']);
 
   // Validate BOTH games' committed maps: shape, consumable slugs valid for that game, no `ids` on
   // unique-* (unstable numeric ids), and no wiki "(variant)" suffixes in unique names (those never
