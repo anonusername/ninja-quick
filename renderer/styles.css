@@ -2013,3 +2013,24 @@ body.density-compact .item-basetype { display: none; } /* preserved in the hover
   --supercategory-border: #5f7fa8;
   --supercategory-glow: rgba(127, 219, 230, 0.22);
 }
+
+/* Early-data ("new") badge + thin-listing dimming + hidden-count footer */
+.item-new-badge {
+  flex-shrink: 0;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  opacity: 0.8;
+  cursor: help;
+}
+.item-value.thin { opacity: 0.5; }
+.thin-hidden-note {
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text-dim, #888);
+  text-align: center;
+}
