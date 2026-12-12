@@ -83,6 +83,11 @@ function writeCategoryToCache(game, leagueSlug, category, items) {
 function writeRatesToCache(game, leagueSlug, rates) {
   ensureCacheDir();
   const current = readCache(game, leagueSlug);
+  // Unknown/empty tables (throttled response) must never replace a populated one — mirrors the
+  // writeCategoryToCache empty-guard.
+  const isUsable = (r) => !!(r && r.primary && r.rates && Object.keys(r.rates).length > 0);
+  if (!isUsable(rates) && current.__meta && isUsable(current.__meta.rates)) return;
+  if (!rates) return;
   current.__meta = { rates, updatedAt: Date.now() };
   fs.writeFileSync(cacheFilePath(game, leagueSlug), JSON.stringify(current, null, 2));
 }

@@ -495,13 +495,36 @@ function resolveSourceUniques(source, gameData, query) {
   return { found, missing };
 }
 
-/** Normalize an item's value to the league's primary currency (best-effort). Falls back to the raw
- * amount when no rate table / no conversion path is available, so ranking still works pre-rates. */
+/** Normalize an item's value to the league's primary currency. Returns null when the row has no
+ * amount or can't be converted (no rate table / no conversion path) — callers sort null last, so a
+ * stray unconvertible row can't interleave wrongly with rows in a different unit. */
 function normalizedAmount(item, rates) {
   if (!item || item.amount === null || item.amount === undefined) return null;
-  if (!rates || !rates.primary) return item.amount;
-  const converted = convertAmount(item.amount, item.unit, rates.primary, rates);
-  return converted === null ? item.amount : converted;
+  if (!rates || !rates.primary || !rates.rates) return null;
+  return convertAmount(item.amount, item.unit, rates.primary, rates);
+}
+
+/** The exchange-rate table to use for a game's cached data: `__meta.rates` when it has a primary and
+ * a non-empty rates map; otherwise one derived from the cached `currency` rows (Divine/Exalted/Chaos
+ * Orb all priced in a common unit → primary = that unit, rates[id] = 1 / amount). Self-heals caches
+ * whose stored table was clobbered by a throttled response. Null when neither source works. */
+function effectiveRates(gameData) {
+  const meta = gameData && gameData.__meta && gameData.__meta.rates;
+  if (meta && meta.primary && meta.rates && Object.keys(meta.rates).length > 0) return meta;
+  const rows = gameData && gameData.currency && Array.isArray(gameData.currency.items) ? gameData.currency.items : [];
+  const anchors = ['divine', 'exalted', 'chaos'];
+  const pick = (id) => rows.find((r) => r && r.id === id && typeof r.amount === 'number' && r.amount > 0 && r.unit);
+  const anchorRows = anchors.map(pick).filter(Boolean);
+  if (anchorRows.length === 0) return null;
+  const unit = anchorRows[0].unit;
+  const derived = {};
+  for (const r of anchorRows) {
+    if (r.unit.toLowerCase() !== unit.toLowerCase()) continue;
+    if (r.id === unit.toLowerCase()) continue; // the primary itself
+    derived[r.id] = 1 / r.amount;
+  }
+  if (Object.keys(derived).length === 0) return null;
+  return { primary: unit, rates: derived };
 }
 
 /** The single most valuable locked drop for a mechanic (consumables + source uniques), normalized
@@ -2045,7 +2068,7 @@ function renderMechanicsView(query) {
   if (query) pushRecentSearch(currentGame, query);
 
   const gameData = cachedData[currentGame] || {};
-  const rates = gameData.__meta && gameData.__meta.rates;
+  const rates = effectiveRates(gameData);
   const keys = Object.keys(mechanicMap);
   const tablets = detectTabletMechanics(gameData); // null unless POE2 precursor-tablets are cached
 
@@ -2299,7 +2322,7 @@ function renderResults(query) {
   }
 
   const gameData = cachedData[currentGame] || {};
-  const rates = gameData.__meta && gameData.__meta.rates;
+  const rates = effectiveRates(gameData);
   const allCategories = categoryEntries(gameData);
   const superCat = superCategoryForScope(categoryScope);
   const categories = superCat
@@ -2321,8 +2344,12 @@ function renderResults(query) {
         resultsContainer.appendChild(favSection);
         favMatchCount = favSection.dataset.count ? Number(favSection.dataset.count) : 0;
       }
+      if (!query) {
+        // Movers & Shakers only with an empty query — hidden once the user is actually searching.
+        for (const moverSection of buildMoverSections(gameData, rates)) resultsContainer.appendChild(moverSection);
+      }
     }
-    const merged = sortByAmount(getSuperCategoryItems(superCat, query), globalSortMode, (pair) => pair.item.amount);
+    const merged = sortByAmount(getSuperCategoryItems(superCat, query), globalSortMode, (pair) => normalizedAmount(pair.item, rates));
     totalMatches = merged.length;
     const limitKey = SUPER_SCOPE_PREFIX + superCat.key;
     const limit = categoryRenderLimit[limitKey] || RENDER_CAP;
@@ -2351,7 +2378,7 @@ function renderResults(query) {
       let matches = items.filter((item) => item.name.toLowerCase().includes(query));
       if (matches.length === 0) continue;
 
-      matches = sortByAmount(matches, globalSortMode);
+      matches = sortByAmount(matches, globalSortMode, (it) => normalizedAmount(it, rates));
       totalMatches += matches.length;
 
       const limit = categoryRenderLimit[category] || RENDER_CAP;
@@ -2912,7 +2939,7 @@ function renderRateTicker() {
   const el = document.getElementById('rate-ticker');
   if (!el) return;
   const gameData = cachedData[currentGame] || {};
-  const rates = gameData.__meta && gameData.__meta.rates;
+  const rates = effectiveRates(gameData);
   const base = currentGame === 'poe2' ? 'Exalted' : 'Chaos';
   const n = rates ? convertAmount(1, 'Divine', base, rates) : null;
   if (n === null) { el.style.display = 'none'; el.innerHTML = ''; el.onclick = null; return; }
@@ -2945,8 +2972,10 @@ function getMovers(gameData, rates) {
     if (!entry || !Array.isArray(entry.items)) continue;
     for (const item of entry.items) {
       if (typeof item.changeValue !== 'number' || item.amount === null) continue;
-      const inBase = rates && rates.primary ? convertAmount(item.amount, item.unit, base, rates) : item.amount;
-      if (inBase === null || inBase < MOVERS_MIN_BASE) continue; // floor out cheap ±300% noise
+      if (rates && rates.primary) {
+        const inBase = convertAmount(item.amount, item.unit, base, rates);
+        if (inBase === null || inBase < MOVERS_MIN_BASE) continue; // floor out cheap ±300% noise
+      } // rates unknown: skip the floor rather than dropping every row
       flat.push({ item, category, change: item.changeValue });
     }
   }
@@ -2955,6 +2984,24 @@ function getMovers(gameData, rates) {
     gainers: flat.filter((x) => x.change > 0).slice(0, MOVERS_LIMIT),
     losers: flat.filter((x) => x.change < 0).slice(-MOVERS_LIMIT).reverse(),
   };
+}
+
+/** The collapsible "Top Gainers/Losers (7d)" section nodes (0–2 of them), shared by the overview and
+ * the empty-query Search All list. */
+function buildMoverSections(gameData, rates) {
+  const movers = getMovers(gameData, rates);
+  const nodes = [];
+  for (const [key, title, list] of [
+    ['__gainers', '▲ Top Gainers (7d)', movers.gainers],
+    ['__losers', '▼ Top Losers (7d)', movers.losers],
+  ]) {
+    if (list.length === 0) continue;
+    nodes.push(buildCollapsibleSection(key, title, list.length, '', (itemsDiv) => {
+      const liqMax = liquidityMaxOf(list.map((m) => m.item));
+      list.forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, '', rates, '', liqMax)));
+    }));
+  }
+  return nodes;
 }
 
 // The category-by-category browsing list this used to render is now the permanent left sidebar
@@ -3007,19 +3054,7 @@ function showOverview() {
   if (favSection) resultsContainer.appendChild(favSection);
 
   // Movers & Shakers — biggest 7-day gainers/losers across the league (see getMovers's value floor).
-  const rates = gameData.__meta && gameData.__meta.rates;
-  const movers = getMovers(gameData, rates);
-  for (const [key, title, list] of [
-    ['__gainers', '▲ Top Gainers (7d)', movers.gainers],
-    ['__losers', '▼ Top Losers (7d)', movers.losers],
-  ]) {
-    if (list.length === 0) continue;
-    const section = buildCollapsibleSection(key, title, list.length, '', (itemsDiv) => {
-      const liqMax = liquidityMaxOf(list.map((m) => m.item));
-      list.forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, '', rates, '', liqMax)));
-    });
-    resultsContainer.appendChild(section);
-  }
+  for (const section of buildMoverSections(gameData, effectiveRates(gameData))) resultsContainer.appendChild(section);
 
   if (resultsContainer.children.length === 0) {
     resultsContainer.innerHTML = `<div class="empty-state"><p>Pin a favorite or search to see it here — browse categories on the left.</p></div>`;
@@ -3042,7 +3077,7 @@ let favRefreshInFlight = null;
  * null when there's nothing to show. With a `query`, only favorites whose name matches it. */
 function buildFavoritesSection(query, onShowMore) {
   const gameData = cachedData[currentGame] || {};
-  const rates = gameData.__meta && gameData.__meta.rates;
+  const rates = effectiveRates(gameData);
   const q = (query || '').toLowerCase();
   const favoriteItems = getFavoriteItems(currentGame).filter((f) =>
     !q || (f.missing ? f.name : f.item.name).toLowerCase().includes(q));
