@@ -19,6 +19,11 @@
 - **Price in other currencies on hover** — hovering a price shows its Divine / Exalted / Chaos equivalents.
 - **Mechanic Rewards (POE2): Expedition** now includes the Shattered Triskelion and The Triskelion Reforged
   (the Expedition pinnacle key).
+- **Top Gainers/Losers button** — a new sidebar entry under Search All/Favs that shows your ★ Favorites
+  plus the top 50 gainers and losers (Show more for the rest); typing filters within it.
+- **What's new on updates** — the update notice now has a "What's new" button listing everything in the
+  new version (and every version you skipped), and the first launch after updating shows it once.
+  macOS, which can't auto-install, gets the notes plus a Download button.
 
 ## 1.1.8 — 2026-12-11
 

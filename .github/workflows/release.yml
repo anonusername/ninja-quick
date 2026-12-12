@@ -15,6 +15,8 @@ jobs:
           node-version: 22
           cache: 'npm'
       - run: npm ci
+      # Fail fast if CHANGELOG.md has no section for this version — it becomes the release notes.
+      - run: node scripts/extract-release-notes.js --strict
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: xvfb-run --auto-servernum npm test
         env:
@@ -42,3 +44,21 @@ jobs:
       - run: npx electron-builder --publish always
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The CHANGELOG section becomes the GitHub release body. It is deliberately NOT baked into
+  # latest*.yml: electron-updater only reads the release feed (and so lists every version between the
+  # user's and the new one, via fullChangelog) when the yml carries no releaseNotes.
+  release-notes:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node scripts/extract-release-notes.js --strict
+      - run: gh release edit "$GITHUB_REF_NAME" --notes-file dist-notes/release-notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

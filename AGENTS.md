@@ -79,6 +79,10 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
   typed searches, favorites or Mechanic Rewards. `altValuesText` is the price cell's `title`
   (Divine/Exalted/Chaos equivalents minus the unit displayed). `normalizedAmount` returns the raw amount
   when there's no rate table at all, `null` only for a row a present table can't convert.
+- **Top Gainers/Losers view:** `top-movers` is a standalone super category (`match: () => false`,
+  rendered under Search All/Favs, excluded from the matching scan like `search-all`). `renderTopMoversView`
+  shows Favorites + `getMovers(gameData, rates, Infinity, query)` (50 each, Show more); it's a favorites
+  scope (`isFavoritesScope`) so `refreshFavoriteCategories` re-renders it.
 - `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
   them first (pacing unchanged).
 - Recent searches are **per game** (`ninja_recent_searches_poe1/_poe2`, 8 each; the legacy shared
@@ -333,6 +337,22 @@ already in `node_modules` instead of running `npm ci` first.
 | `scripts/discover-currency-descriptions.js` | Re-scrapes currency-type item descriptions into `data/item-descriptions.json` — run after a GGG patch adds new currency-type items, or if a category is missing tooltip text that poe.ninja's own site does show |
 | `scripts/discover-mechanic-drops.js` | Seeds `data/mechanic-drops.candidate.json` from each game's wiki Cargo API (POE1 → poewiki.net, POE2 → poe2wiki.net; `drop_text` field) via a hidden `BrowserWindow` (both wikis are Cloudflare-gated now), logging every request — re-run + re-verify into `data/mechanic-drops.json` at each new league |
 | `test-integration.js` | Integration tests against the live API — league detection, category fetch, cache round-trip, search simulation, plus offline Mechanic Rewards data/ranking checks |
+
+### Release notes → "What's new"
+
+`scripts/extract-release-notes.js` pulls `package.json`'s version section out of `CHANGELOG.md` (wrapped
+lines joined) into `dist-notes/release-notes.md`; CI runs it `--strict` in the test job (no section → no
+release) and a final `release-notes` job writes it into the GitHub **release body** with `gh release
+edit`. It is deliberately **not** `build/release-notes.md`: electron-builder would bake that into
+`latest*.yml`, and electron-updater's GitHubProvider only reads the release feed — where
+`autoUpdater.fullChangelog = true` yields every version between the user's and the new one — when the
+yml has no `releaseNotes`. `main.js` `normalizeReleaseNotes` flattens the remote HTML/array into
+structured plain lines (`# vX`, `## heading`, `- bullet`, `**bold**`); the renderer builds the modal with
+`createElement`/`textContent` only. The payload is persisted to `{userData}/pending-whats-new.json` and
+`get-whats-new` returns it once on the first launch of that version. macOS (unsigned) gets
+`update-available` with notes + a Download link (the repo URL is whitelisted in `open-external`).
+**So: write the CHANGELOG section as `## X.Y.Z — date` before tagging.** Releases before 1.1.9 have
+empty bodies and contribute no notes.
 
 ### App icon & system tray
 
