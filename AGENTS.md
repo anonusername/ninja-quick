@@ -64,6 +64,13 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
   throttled poe.ninja response is `[]`, not an error, so without this guard a refresh could blank
   cached prices. `getFavoriteItems` returns unresolved
   favorites as `{missing:true, reason}` → greyed placeholder rows, so pins never silently vanish.
+- **Value + rates (v1.1.9):** every price sort uses `normalizedAmount(item, effectiveRates(gameData))`
+  (rows come in mixed units — PoE2 stash uniques are often Exalted, exchange rows Divine); an
+  unconvertible row returns `null` and sorts last. `effectiveRates` uses `__meta.rates` when populated,
+  else derives a table from the cached currency rows (Divine/Exalted/Chaos Orb). `getExchangeRates`
+  returns `null` when unknown and `writeRatesToCache` never replaces a populated table with an
+  unknown/empty one. Movers (`buildMoverSections`) render in the overview **and** the empty-query
+  Search All/Favs list; with unknown rates `getMovers` skips its value floor instead of dropping all.
 - `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
   them first (pacing unchanged).
 - Recent searches are **per game** (`ninja_recent_searches_poe1/_poe2`, 8 each; the legacy shared

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Sort by price uses real value** — items priced in different currencies (e.g. Exalted unique armours vs.
+  Divine weapons) are converted with the league's current exchange rate before sorting, so 200 Divine
+  always ranks above 2706 Exalted.
+- **Exchange rates can't be wiped** — a throttled poe.ninja response no longer replaces the saved rate
+  table; if a league's table is missing, it's rebuilt from the cached Divine/Exalted/Chaos Orb prices.
+- **Top Gainers / Losers are back on Search All/Favs** — shown under ★ Favorites whenever no search is
+  typed (previously only on the startup overview, and dropped entirely when rates were missing).
+
 ## 1.1.8 — 2026-12-11
 
 - **Search All/Favs** — the Search All entry is renamed "Search All/Favs". Your ★ Favorites now sit at
