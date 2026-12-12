@@ -73,6 +73,13 @@
       "consumables": [
         {
           "category": "expedition"
+        },
+        {
+          "category": "fragments",
+          "ids": [
+            "shattered-triskelion",
+            "the-triskelion-reforged"
+          ]
         }
       ],
       "sources": [
@@ -202,19 +209,6 @@
           ]
         }
       ]
-    },
-    "conquerors": {
-      "label": "Conquerors (Army / Castles)",
-      "consumables": [
-        {
-          "category": "fragments",
-          "ids": [
-            "shattered-triskelion",
-            "the-triskelion-reforged"
-          ]
-        }
-      ],
-      "sources": []
     }
   },
   "poe1": {
