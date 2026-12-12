@@ -69,8 +69,8 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
   unconvertible row returns `null` and sorts last. `effectiveRates` uses `__meta.rates` when populated,
   else derives a table from the cached currency rows (Divine/Exalted/Chaos Orb). `getExchangeRates`
   returns `null` when unknown and `writeRatesToCache` never replaces a populated table with an
-  unknown/empty one. Movers (`buildMoverSections`) render in the overview **and** the empty-query
-  Search All/Favs list; with unknown rates `getMovers` skips its value floor instead of dropping all.
+  unknown/empty one. Movers render **only** in the Top Gainers/Losers view (not the overview or
+  Search All/Favs); with unknown rates `getMovers` skips its value floor instead of dropping all.
 - **Search + row signals (v1.1.9):** every query check goes through `itemMatches(item, query)` (name **or**
   `description.baseType`; Fuse fallback indexes both). `isEarlyData` (<3 non-null trend points, nonzero
   change) adds a "new" badge; never filter movers by it — on a new league that would empty them.
@@ -324,7 +324,7 @@ already in `node_modules` instead of running `npm ci` first.
 | `lib/categories.js` | Committed, curated category map per game — the source of truth on a fresh install; regenerate via `npm run generate-categories` |
 | `preload.js` | Secure IPC bridge — exposes `ninjaApi.getCachedData()`, `getLiveCategories()`, `getLeagues()`, `startFetch()`, `fetchCategory()`, `openExternal()`, `setZoomFactor()`, `clearCache()`, `setHotkeyEnabled()`, `toggleRequestDebug()`, `isRequestDebugOpen()`, `getMechanicMap()`, `onFetchProgress()`, `onUpdateDownloaded()`, `restartToUpdate()`, `getAppInfo()`, `onShowAbout()` to renderer |
 | `renderer/index.html` | Game switcher (2 tabs, POE 2 active by default), active label, search input + refresh/settings buttons, category sidebar + results area side by side |
-| `renderer/renderer.js` | Pure browser-side logic — game switching, category sidebar (incl. per-row force-refresh icon + the "⚔ Mechanic Rewards" entry), the Mechanic Rewards multi-select view (grouping/merge toggle, value sort, consumables filter, POE2 tablet detection → "🪧 in maps" badge + gap banner), the exchange-rate ticker + Movers & Shakers board, per-row liquidity dot / favorites gain-loss / open-on-trade (⇄), compact-density + skeleton loaders, 300ms debounced search, favorites, price alerts, settings panel (incl. the web-request debug toggle) + **Manage Alerts** sub-view, the shared error/info banner (fetch failure vs. empty new league vs. rate-limit notice), search-history dropdown + clear (×) button + Ctrl/Cmd+K / `/` focus shortcut, league-selection fallback, the About modal, fuzzy search fallback, keyboard navigation |
+| `renderer/renderer.js` | Pure browser-side logic — game switching, category sidebar (incl. per-row force-refresh icon + the "⚔ Mechanic Rewards" entry), the Mechanic Rewards multi-select view (grouping/merge toggle, value sort, consumables filter, POE2 tablet detection → "🪧 in maps" badge + gap banner), the exchange-rate ticker + the Top Gainers/Losers view, per-row liquidity dot / favorites gain-loss / open-on-trade (⇄), compact-density + skeleton loaders, 300ms debounced search, favorites, price alerts, settings panel (incl. the web-request debug toggle) + **Manage Alerts** sub-view, the shared error/info banner (fetch failure vs. empty new league vs. rate-limit notice), search-history dropdown + clear (×) button + Ctrl/Cmd+K / `/` focus shortcut, league-selection fallback, the About modal, fuzzy search fallback, keyboard navigation |
 | `renderer/styles.css` | Ledger theme (default, PoE-material palette) plus several other selectable themes, colors only; active tab gets glow effect; focused rows get accent outline. Also owns the item-list **grid**: `.category-items` defines the column tracks, `.item-row` is a `subgrid` so columns align + autofit; `body.columns-right` / `body.density-compact` retarget those tracks/rows |
 | `renderer/debug.html` · `debug.js` · `debug-preload.js` | The **web-request debug window** — a separate `BrowserWindow` (its own `contextIsolation:true` preload) that live-lists every HTTP request the app makes (method/status/type/duration/size/host/URL), with filter, Clear, and tail-follow autoscroll. Opened via Settings; capture attaches on open / detaches on close (`main.js` `webRequest`) |
 | `data/item-descriptions.json` | Committed static item-description data for currency-type categories (see "Item-description tooltips" above) — regenerate with `scripts/discover-currency-descriptions.js` |
@@ -409,7 +409,7 @@ not a bug.
   **compact-density** toggle (`body.density-compact`) hides the base-type line (kept in the tooltip) and
   tightens the rows.
 - A persistent **exchange-rate ticker** (Divine⇄base per game) sits under the status bar; the home
-  overview shows **Movers & Shakers** (7-day top gainers/losers, value-floored); loading states use
+  **Top Gainers/Losers** sidebar view lists the 7-day top gainers/losers (value-floored); loading states use
   **shimmer skeletons**; **Mirror of Kalandra** is one of the selectable themes
 - Settings → **"Web request debug window"** opens a separate window that live-lists every HTTP request
   the app makes (the poe.ninja API calls, the hidden category-discovery loads, the update feed, any

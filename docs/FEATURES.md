@@ -46,7 +46,7 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
 - **Grouped categories.** All Uniques, All Gems, All Augments, Consumables, All Maps, All Atlas and other
   groups merge related categories into one sorted list, each with a single refresh button.
 - **Search All/Favs.** This view merges every item in the league. With no search typed, it shows ★ Favorites
-  and Top Gainers/Losers above the full list.
+  above the full list.
 - **Top Gainers/Losers view** *(1.1.9)*. A dedicated sidebar entry that shows your ★ Favorites plus the
   league's top 50 7-day gainers and losers. "Show more" lists the rest, and typing filters within the view.
 - **⚔ Mechanic Rewards** (POE 1 and POE 2). This answers "which endgame mechanic is worth farming?".
@@ -72,7 +72,7 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
   equivalents.
 - **Exchange-rate ticker.** A header strip shows 1 Divine in the base currency (POE 2: Exalted, POE 1: Chaos),
   with its trend.
-- **Top Gainers/Losers (Movers & Shakers).** The biggest 7-day risers and fallers across the league. A value
+- **Top Gainers/Losers.** In their own sidebar view (see above): the biggest 7-day risers and fallers across the league. A value
   floor stops cheap items' wild percentage swings from taking over the list.
 - **"new" badge** *(1.1.9)*. Shown on a change % that rests on fewer than 3 days of history, so day-one
   swings read as what they are.

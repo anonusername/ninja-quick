@@ -16,8 +16,8 @@ full history is in [CHANGELOG.md](../CHANGELOG.md).
   - A missing table is rebuilt from the cached Divine, Exalted and Chaos Orb prices, so affected caches repair
     themselves.
 - **Top Gainers/Losers disappeared.** They only showed on the startup overview, and clicking Search All/Favs
-  hid them. They now show on Search All/Favs when no search is typed, and in their own Top Gainers/Losers
-  view.
+  hid them. They now have their own Top Gainers/Losers view, and no longer show on Search All/Favs or the
+  overview.
 - **Sorting before rates loaded.** If no exchange rates were available yet, sorting silently stopped working.
   It now falls back to the raw price until rates arrive.
 - **Search only matched item names.** Searching by base type ("bracers") found almost nothing. It now

@@ -7,8 +7,6 @@
   always ranks above 2706 Exalted.
 - **Exchange rates can't be wiped** — a throttled poe.ninja response no longer replaces the saved rate
   table; if a league's table is missing, it's rebuilt from the cached Divine/Exalted/Chaos Orb prices.
-- **Top Gainers / Losers are back on Search All/Favs** — shown under ★ Favorites whenever no search is
-  typed (previously only on the startup overview, and dropped entirely when rates were missing).
 - **Search matches base types** — typing "bracers" (or any base like "Engraved Bracers") now finds every
   unique built on it, with the base-type line highlighted.
 - **"new" badge on early-league changes** — a change % based on fewer than 3 days of price history gets a
@@ -20,7 +18,9 @@
 - **Mechanic Rewards (POE2): Expedition** now includes the Shattered Triskelion and The Triskelion Reforged
   (the Expedition pinnacle key).
 - **Top Gainers/Losers button** — a new sidebar entry under Search All/Favs that shows your ★ Favorites
-  plus the top 50 gainers and losers (Show more for the rest); typing filters within it.
+  plus the top 50 gainers and losers (Show more for the rest); typing filters within it. Gainers/losers
+  now live only here — Search All/Favs and the home overview no longer show them. They also no longer
+  vanish when exchange rates are missing.
 - **What's new on updates** — the update notice now has a "What's new" button listing everything in the
   new version (and every version you skipped), and the first launch after updating shows it once.
   macOS, which can't auto-install, gets the notes plus a Download button.

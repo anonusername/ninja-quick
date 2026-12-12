@@ -2571,10 +2571,6 @@ function renderResults(query) {
         resultsContainer.appendChild(favSection);
         favMatchCount = favSection.dataset.count ? Number(favSection.dataset.count) : 0;
       }
-      if (!query) {
-        // Movers & Shakers only with an empty query — hidden once the user is actually searching.
-        for (const moverSection of buildMoverSections(gameData, rates)) resultsContainer.appendChild(moverSection);
-      }
     }
     let mergedAll = getSuperCategoryItems(superCat, query);
     if (!query && hideThinEnabled()) {
@@ -3248,27 +3244,6 @@ function getMovers(gameData, rates, limit = MOVERS_LIMIT, query = '') {
   };
 }
 
-/** The collapsible "Top Gainers/Losers (7d)" section nodes (0–2 of them), shared by the overview and
- * the empty-query Search All list. */
-function buildMoverSections(gameData, rates) {
-  const movers = getMovers(gameData, rates);
-  const nodes = [];
-  const moverNote = thinHiddenNote(movers.thinHidden);
-  for (const [key, title, list] of [
-    ['__gainers', '▲ Top Gainers (7d)', movers.gainers],
-    ['__losers', '▼ Top Losers (7d)', movers.losers],
-  ]) {
-    if (list.length === 0) continue;
-    nodes.push(buildCollapsibleSection(key, title, list.length, '', (itemsDiv) => {
-      const liqMax = liquidityMaxOf(list.map((m) => m.item));
-      list.forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, '', rates, '', liqMax)));
-    }));
-  }
-  // Only on the overview: on the Search All list, renderResults' own footer already reports hidden rows.
-  if (moverNote && nodes.length > 0 && searchAllView === 'overview') nodes.push(moverNote);
-  return nodes;
-}
-
 const MOVERS_VIEW_SHOWN = 50; // rows per list in the Top Gainers/Losers view before "Show more"
 
 /** The Top Gainers/Losers view: ★ Favorites + ▲ gainers + ▼ losers (50 each, "Show more" for the rest),
@@ -3355,11 +3330,10 @@ function showOverview() {
   const favSection = buildFavoritesSection('', () => showOverview());
   if (favSection) resultsContainer.appendChild(favSection);
 
-  // Movers & Shakers — biggest 7-day gainers/losers across the league (see getMovers's value floor).
-  for (const section of buildMoverSections(gameData, effectiveRates(gameData))) resultsContainer.appendChild(section);
+  // Gainers/losers live only in the dedicated Top Gainers/Losers view (renderTopMoversView).
 
   if (resultsContainer.children.length === 0) {
-    resultsContainer.innerHTML = `<div class="empty-state"><p>Pin a favorite or search to see it here — browse categories on the left.</p></div>`;
+    resultsContainer.innerHTML = `<div class="empty-state"><p>Pin a favorite or search to see it here — browse categories on the left, or open Top Gainers/Losers.</p></div>`;
   }
 
   updateStatus(); // clears any stale status text left over from a previous search (e.g. "no exact match…")
