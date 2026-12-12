@@ -38,7 +38,8 @@ const LOG_FILE = path.join(OUT_DIR, '.discover-descriptions.log');
 const HARD_WATCHDOG_MS = 20 * 60_000; // this visits ~dozens of pages across 2 games — generous ceiling
 const NAV_TIMEOUT_MS = 15_000;
 const HYDRATE_WAIT_MS = 4_000;
-const GAMES = ['poe2', 'poe1'];
+const GAMES = (process.env.DESCR_GAMES || 'poe2,poe1').split(',');
+const ONLY_CATEGORY = process.env.DESCR_ONLY_CATEGORY || ''; // diagnosis: scrape a single category
 
 if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.writeFileSync(LOG_FILE, `discover-currency-descriptions started ${new Date().toISOString()}\n`);
@@ -123,7 +124,11 @@ async function probeCategory(game, leagueDisplayName, categorySlug) {
       const itemsById = new Map((Array.isArray(json.items) ? json.items : []).map((it) => [it.id, it]));
       const meta = itemsById.get(json.lines[0].id);
       const sampleId = (meta && meta.detailsId) || json.lines[0].id;
-      return { family, sampleId, hasFlavour, itemCount: json.lines.length };
+      // Every id this category's rows can be known by — used to drop description objects that came
+      // from OTHER categories' shared chunks (the page loads several chunks, not just its own).
+      const validIds = new Set(json.lines.map((l) => l.id));
+      for (const it of Array.isArray(json.items) ? json.items : []) { validIds.add(it.id); if (it.detailsId) validIds.add(it.detailsId); }
+      return { family, sampleId, hasFlavour, itemCount: json.lines.length, validIds };
     }
   }
   return null;
@@ -181,7 +186,8 @@ async function fetchLoadedChunkBodies(win) {
  * to categories that only carry a subset of fields (Currency has descrText+explicitMods, Fragments
  * has flavourText only). */
 const STR = '(?:"(?:[^"\\\\]|\\\\.)*"|`(?:[^`\\\\]|\\\\.)*`)';
-const ITEM_START_RE = /"?id"?\s*:\s*"([^"]+)"\s*,\s*"?name"?\s*:\s*((?:"(?:[^"\\]|\\.)*")|(?:`(?:[^`\\]|\\.)*`))/g;
+// Current bundles also backtick-quote the id (id:`chaos`), so accept either quote style for it.
+const ITEM_START_RE = /"?id"?\s*:\s*(?:"([^"]+)"|`([^`]+)`)\s*,\s*"?name"?\s*:\s*((?:"(?:[^"\\]|\\.)*")|(?:`(?:[^`\\]|\\.)*`))/g;
 const FIELD_RE = new RegExp(`"?(descrText|flavourText|explicitMods|implicitMods)"?\\s*:\\s*(${STR}|\\[(?:\\s*${STR}\\s*,?)*\\])`, 'g');
 
 /** Un-escape a matched JSON or template-literal string literal (including surrounding quotes/backticks). */
@@ -211,8 +217,8 @@ function extractDescriptions(jsSource) {
   const starts = [...jsSource.matchAll(ITEM_START_RE)];
   for (let i = 0; i < starts.length; i++) {
     const m = starts[i];
-    const id = m[1];
-    const name = unquoteJsString(m[2]);
+    const id = m[1] || m[2];
+    const name = unquoteJsString(m[3]);
     const segmentEnd = i + 1 < starts.length ? starts[i + 1].index : Math.min(jsSource.length, m.index + 4000);
     const segment = jsSource.slice(m.index + m[0].length, segmentEnd);
 
@@ -250,7 +256,7 @@ function stripTags(text) {
  * then reads back every `.mjs` chunk the page itself ended up loading and fetches each directly
  * (see fetchLoadedChunkBodies) — no network-event capture involved, so there's nothing left to
  * race no matter how many scripts the page fires at once. */
-async function scrapeCategoryDescriptions(game, leagueSlug, categorySlug, sampleId) {
+async function scrapeCategoryDescriptions(game, leagueSlug, categorySlug, sampleId, validIds) {
   const url = `https://poe.ninja/${game}/economy/${leagueSlug}/${categorySlug}/${sampleId}`;
   const win = new BrowserWindow({
     show: false,
@@ -266,7 +272,7 @@ async function scrapeCategoryDescriptions(game, leagueSlug, categorySlug, sample
     const bodies = await fetchLoadedChunkBodies(win);
     const collected = new Map();
     for (const body of bodies) {
-      for (const [id, desc] of extractDescriptions(body)) collected.set(id, desc);
+      for (const [id, desc] of extractDescriptions(body)) if (!validIds || validIds.has(id)) collected.set(id, desc);
     }
     return collected;
   } finally {
@@ -274,8 +280,31 @@ async function scrapeCategoryDescriptions(game, leagueSlug, categorySlug, sample
   }
 }
 
+/** Merge a run into the committed file: existing entries are kept, scraped ones overwrite/add. A
+ * category (or game) that returned nothing this run never drops the committed data. */
+function mergeResult(result) {
+  let existing = {};
+  try { existing = JSON.parse(fs.readFileSync(OUT_FILE, 'utf8')); } catch {}
+  const merged = JSON.parse(JSON.stringify(existing));
+  for (const [game, cats] of Object.entries(result)) {
+    merged[game] = merged[game] || {};
+    for (const [cat, items] of Object.entries(cats)) {
+      merged[game][cat] = Object.assign(merged[game][cat] || {}, items);
+    }
+  }
+  return merged;
+}
+
 function finishAndExit(code, result) {
-  fs.writeFileSync(OUT_FILE, JSON.stringify(result, null, 2));
+  if (code === 0 || Object.keys(result).length > 0) {
+    const merged = mergeResult(result);
+    for (const g of Object.keys(merged)) {
+      log(`${g}: ${Object.keys(merged[g]).length} categories, ${Object.values(merged[g]).reduce((n, c) => n + Object.keys(c).length, 0)} entries (merged)`);
+    }
+    fs.writeFileSync(OUT_FILE, JSON.stringify(merged, null, 2));
+  } else {
+    log('failed run with no results — leaving existing file untouched');
+  }
   log(`\nWrote descriptions -> ${OUT_FILE}`);
   log(`exiting with code ${code}`);
   process.exit(code);
@@ -287,7 +316,8 @@ async function run() {
   for (const game of GAMES) {
     result[game] = {};
     const leagues = await getLeagues(game);
-    const league = leagues.find((l) => l.indexed) || leagues[0];
+    const wanted = process.env[`DESCR_LEAGUE_${game.toUpperCase()}`]; // e.g. DESCR_LEAGUE_POE1=covens
+    const league = (wanted && leagues.find((l) => l.slug === wanted)) || leagues.find((l) => l.indexed) || leagues[0];
     if (!league) {
       log(`${game}: no leagues found, skipping`);
       continue;
@@ -302,6 +332,7 @@ async function run() {
     log(`${game}: ${categories.length} categories: ${categories.map((c) => c.slug).join(', ')}`);
 
     for (const cat of categories) {
+      if (ONLY_CATEGORY && cat.slug !== ONLY_CATEGORY) continue;
       const probe = await probeCategory(game, league.displayName, cat.slug);
       if (!probe) {
         log(`  ${cat.slug}: no data for this league, skipping`);
@@ -323,7 +354,7 @@ async function run() {
       let descriptions = new Map();
       for (let attempt = 1; attempt <= 2 && descriptions.size === 0; attempt++) {
         if (attempt > 1) log(`  ${cat.slug}: 0 so far, retrying`);
-        descriptions = await scrapeCategoryDescriptions(game, league.slug, cat.slug, probe.sampleId);
+        descriptions = await scrapeCategoryDescriptions(game, league.slug, cat.slug, probe.sampleId, probe.validIds);
       }
       log(`  ${cat.slug}: extracted ${descriptions.size} descriptions`);
       if (descriptions.size > 0) {
