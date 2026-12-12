@@ -305,14 +305,107 @@ app.on('second-instance', () => {
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 let updateReadyToInstall = false;
 
+// ── "What's new" release notes ──────────────
+//
+// electron-builder bakes build/release-notes.md (see scripts/extract-release-notes.js) into the
+// GitHub release + latest*.yml; electron-updater hands it back as info.releaseNotes — a string (the
+// GitHub provider serves it as HTML) or a ReleaseNoteInfo[] ({version, note}) — or null. It is REMOTE
+// text, so it's flattened to plain text here and the renderer only ever uses textContent on it.
+
+// <<normalizeReleaseNotes>>
+// Output is structured plain text, one item per line: "# vX.Y.Z" = a version heading, "## text" = a
+// section heading, "- text" = a bullet, anything else = a paragraph. Inline bold survives as **text**.
+// Every other tag is dropped and entities decoded; the renderer builds DOM nodes from these lines.
+function normalizeReleaseNotes(raw) {
+  if (raw === null || raw === undefined) return '';
+  if (Array.isArray(raw)) {
+    return raw
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return normalizeReleaseNotes(entry);
+        const body = normalizeReleaseNotes(entry.note);
+        if (!body) return '';
+        return entry.version ? `# v${String(entry.version).replace(/^v/i, '')}\n${body}` : body;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  if (typeof raw !== 'string') return '';
+  let text = raw
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<li\b[^>]*>[\s\S]*?<\/li\s*>/gi, (li) => li.replace(/<br\s*\/?>\s*/gi, ' ')) // wrapped bullet text
+    .replace(/<\/?(strong|b)\b[^>]*>/gi, '**')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n## ')
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<br\s*\/?>|<\/(p|div|h[1-6]|ul|ol|tr)\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  text = text
+    .replace(/&#(\d+);/g, (m, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : m; })
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => { const c = parseInt(h, 16); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : m; })
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, name) => entities[name]);
+  text = text
+    .split('\n')
+    .map((line) => line
+      .replace(/[ \t]+/g, ' ')
+      .trim()
+      .replace(/^#{2,6}\s+/, '## ')
+      .replace(/^([-•]|\*(?!\*))\s+/, '- '))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  // Fold hard-wrapped continuation lines (<br>- or markdown-wrapped) into the bullet above them.
+  const folded = [];
+  for (const line of text.split('\n')) {
+    const prev = folded[folded.length - 1];
+    if (line && !/^(- |#)/.test(line) && prev && prev.startsWith('- ')) folded[folded.length - 1] = prev + ' ' + line;
+    else folded.push(line);
+  }
+  text = folded.join('\n');
+  return text.length > 20000 ? text.slice(0, 20000).trimEnd() + '…' : text;
+}
+// <</normalizeReleaseNotes>>
+
+function pendingWhatsNewPath() {
+  return path.join(app.getPath('userData'), 'pending-whats-new.json');
+}
+
+/** The GitHub releases page for this repo, derived from package.json's build.publish (never hardcoded). */
+function repoUrl() {
+  try {
+    const pub = require('./package.json').build.publish;
+    return `https://github.com/${pub.owner}/${pub.repo}`;
+  } catch {
+    return null;
+  }
+}
+
 function initAutoUpdater() {
   if (!app.isPackaged) return;
   autoUpdater.autoDownload = true;
-  autoUpdater.on('update-downloaded', () => {
+  // Every version between the user's and the new one (GitHub provider returns ReleaseNoteInfo[]).
+  autoUpdater.fullChangelog = true;
+  const sendToRenderer = (channel, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+  };
+  autoUpdater.on('update-downloaded', (info) => {
     updateReadyToInstall = true;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('update-downloaded');
+    const payload = { version: info && info.version ? String(info.version) : '', notes: normalizeReleaseNotes(info && info.releaseNotes) };
+    try {
+      fs.writeFileSync(pendingWhatsNewPath(), JSON.stringify(payload));
+    } catch (err) {
+      console.error('Could not persist pending what\'s-new notes:', err.message);
     }
+    sendToRenderer('update-downloaded', payload);
+  });
+  // macOS can't auto-install while unsigned (see README) — still tell the user what's new, with a
+  // Download button that opens the releases page.
+  autoUpdater.on('update-available', (info) => {
+    if (process.platform !== 'darwin') return;
+    sendToRenderer('update-available', {
+      version: info && info.version ? String(info.version) : '',
+      notes: normalizeReleaseNotes(info && info.releaseNotes),
+      url: repoUrl() ? `${repoUrl()}/releases/latest` : null,
+    });
   });
   autoUpdater.on('error', (err) => {
     console.error('autoUpdater error:', err.message);
@@ -324,6 +417,20 @@ function initAutoUpdater() {
     if (!updateReadyToInstall) check();
   }, UPDATE_CHECK_INTERVAL_MS);
 }
+
+// First launch after an update: returns the notes saved when that update downloaded — once. Only
+// when the saved version is the one now running (otherwise the update hasn't been applied yet).
+ipcMain.handle('get-whats-new', () => {
+  const file = pendingWhatsNewPath();
+  try {
+    const pending = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!pending || pending.version !== app.getVersion()) return null;
+    fs.unlinkSync(file);
+    return { version: pending.version, notes: typeof pending.notes === 'string' ? pending.notes : '' };
+  } catch {
+    return null;
+  }
+});
 
 ipcMain.handle('restart-to-update', () => {
   autoUpdater.quitAndInstall();
@@ -571,10 +678,14 @@ ipcMain.handle('fetch-category', async (_event, gameKey, leagueSlug, cat) => {
   }
 });
 
-// Whitelisted external hosts: poe.ninja (item pages) and pathofexile.com (the official trade site —
-// the "open on trade" row action). Anything else is silently ignored (never open arbitrary URLs).
+// Whitelisted external hosts: poe.ninja (item pages), pathofexile.com (the official trade site —
+// the "open on trade" row action) and this repo's own GitHub page (About / update Download). Anything else is silently ignored (never open arbitrary URLs).
 ipcMain.handle('open-external', (_event, url) => {
-  if (typeof url === 'string' && /^https:\/\/(www\.)?(poe\.ninja|pathofexile\.com)\//.test(url)) {
+  const repo = repoUrl();
+  if (
+    typeof url === 'string' &&
+    (/^https:\/\/(www\.)?(poe\.ninja|pathofexile\.com)\//.test(url) || (repo && (url === repo || url.startsWith(repo + '/'))))
+  ) {
     shell.openExternal(url);
   }
 });

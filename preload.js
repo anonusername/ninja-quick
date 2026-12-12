@@ -56,10 +56,18 @@ contextBridge.exposeInMainWorld('ninjaApi', {
 
   // Auto-update — main.js downloads in the background and fires this once ready to install.
   onUpdateDownloaded: (callback) => {
-    const handler = () => callback();
+    const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('update-downloaded', handler);
     return () => ipcRenderer.removeListener('update-downloaded', handler);
   },
+  // macOS only (unsigned builds can't auto-install): an update exists — {version, notes, url}.
+  onUpdateAvailable: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('update-available', handler);
+    return () => ipcRenderer.removeListener('update-available', handler);
+  },
+  // One-shot: notes saved when the update that's now running was downloaded, or null.
+  getWhatsNew: () => ipcRenderer.invoke('get-whats-new'),
   restartToUpdate: () => ipcRenderer.invoke('restart-to-update'),
 
   // About modal — Help > About ninja-quick in the app menu.
