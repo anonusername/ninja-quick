@@ -1756,6 +1756,33 @@ mark {
   cursor: pointer;
 }
 
+.update-toast .update-toast-link {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+/* What's new modal — notes are plain text, newlines preserved */
+.whatsnew-box {
+  width: min(460px, 90vw);
+}
+
+.whatsnew-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+.whatsnew-notes {
+  max-height: 50vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 /* ── Mechanic Rewards view ─────────────────── */
 .mechanics-controls {
   display: flex;

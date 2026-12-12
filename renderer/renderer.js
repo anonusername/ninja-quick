@@ -275,6 +275,9 @@ const SUPER_CATEGORIES = [
   // would swallow every other super category before its own match() ever got a chance. Rendered as
   // its own unconditional entry instead — see renderCategorySidebar.
   { key: 'search-all', label: 'Search All/Favs', match: () => true },
+  // Standalone like search-all (rendered right under it by renderCategorySidebar): ★ Favorites + the
+  // top 7-day gainers/losers, no merged list. match() is false so it never claims a category.
+  { key: 'top-movers', label: 'Top Gainers/Losers', match: () => false },
   {
     key: 'all-uniques',
     label: 'All Uniques',
@@ -340,6 +343,7 @@ const SUPER_SCOPE_PREFIX = '__super:';
 // category, or switching games, lands here instead of a bare "nothing selected" state. This is
 // what makes the search bar placeholder always lead with a category/super-category name.
 const SEARCH_ALL_SCOPE = SUPER_SCOPE_PREFIX + 'search-all';
+const TOP_MOVERS_SCOPE = SUPER_SCOPE_PREFIX + 'top-movers';
 
 // The Mechanic Rewards view — a distinct MULTI-select mode (checkbox per mechanic), unlike the
 // single-select category/super-category scopes above. When categoryScope holds this, renderResults
@@ -1409,7 +1413,7 @@ function renderCategorySidebar() {
     // 'search-all' is deliberately excluded here — its catch-all match() would otherwise resolve
     // before any other super category's match() got a chance, swallowing every category into it.
     const superCat = SUPER_CATEGORIES.find(
-      (sc) => sc.key !== 'search-all' && superCategoryAppliesToGame(sc, currentGame) && sc.match(cat.slug)
+      (sc) => sc.key !== 'search-all' && sc.key !== 'top-movers' && superCategoryAppliesToGame(sc, currentGame) && sc.match(cat.slug)
     );
     if (superCat) {
       if (seenSuperKeys.has(superCat.key)) continue; // already queued with the group below
@@ -1426,8 +1430,22 @@ function renderCategorySidebar() {
   if (mechanicMap && Object.keys(mechanicMap).length > 0) categorySidebar.appendChild(buildMechanicsSidebarEntry());
   const searchAll = SUPER_CATEGORIES.find((sc) => sc.key === 'search-all');
   categorySidebar.appendChild(buildSuperCategoryGroup(searchAll, [], gameData));
+  categorySidebar.appendChild(buildMoversSidebarEntry());
   for (const { superCat, memberCats } of groups) categorySidebar.appendChild(buildSuperCategoryGroup(superCat, memberCats, gameData));
   for (const cat of ungrouped) categorySidebar.appendChild(buildSidebarItemRow(cat, gameData));
+}
+
+/** Standalone "Top Gainers/Losers" sidebar entry — header-only box like Search All, no ⟳ (it has no
+ * categories of its own; the favorites it shows are refreshed on click via selectSuperCategory). */
+function buildMoversSidebarEntry() {
+  const group = document.createElement('div');
+  group.className = 'sidebar-supercategory-group';
+  const header = document.createElement('div');
+  header.className = `sidebar-supercategory-header ${categoryScope === TOP_MOVERS_SCOPE ? 'active' : ''}`;
+  header.innerHTML = `<span class="sidebar-item-label">${escapeHtml(SUPER_CATEGORIES.find((sc) => sc.key === 'top-movers').label)}</span>`;
+  header.addEventListener('click', () => selectSuperCategory('top-movers'));
+  group.appendChild(header);
+  return group;
 }
 
 /** Standalone "⚔ Mechanic Rewards" sidebar entry (shown per game — see renderCategorySidebar's
@@ -1482,7 +1500,7 @@ function selectMechanicsScope() {
  * so this click is the only way to actually reach the full list without typing a search. */
 function selectSuperCategory(key) {
   const scope = SUPER_SCOPE_PREFIX + key;
-  if (categoryScope === scope && key !== 'search-all') {
+  if (categoryScope === scope && key !== 'search-all' && key !== 'top-movers') {
     categoryScope = SEARCH_ALL_SCOPE;
   } else {
     categoryScope = scope;
@@ -1491,7 +1509,7 @@ function selectSuperCategory(key) {
   searchInput.placeholder = placeholderForScope(categoryScope);
   renderCategorySidebar();
   renderResults('');
-  if (key === 'search-all') refreshFavoriteCategories(currentGame);
+  if (key === 'search-all' || key === 'top-movers') refreshFavoriteCategories(currentGame);
 }
 
 /** Clicking a sidebar category immediately shows its full item list (like poe.ninja's own nav),
@@ -1662,21 +1680,116 @@ async function selectSidebarCategory(slug) {
   if (window.ninjaApi.onUpdateDownloaded) {
     window.ninjaApi.onUpdateDownloaded(showUpdateToast);
   }
+  if (window.ninjaApi.onUpdateAvailable) {
+    window.ninjaApi.onUpdateAvailable(showUpdateAvailableToast);
+  }
   if (window.ninjaApi.onShowAbout) {
     window.ninjaApi.onShowAbout(showAboutModal);
+  }
+  // First launch after an update: show the notes saved when it downloaded, exactly once.
+  if (window.ninjaApi.getWhatsNew) {
+    window.ninjaApi.getWhatsNew().then((pending) => {
+      if (pending && pending.notes) showWhatsNewModal({ version: pending.version, notes: pending.notes, startup: true });
+    }).catch((err) => console.error('getWhatsNew failed:', err));
   }
 })();
 
 /** A packaged build's autoUpdater downloads silently in the background; this is the only UI
  * surface telling the user an update is ready — without it, "restart to apply" would never happen
- * until the next natural app relaunch. */
-function showUpdateToast() {
+ * until the next natural app relaunch. `payload` ({version, notes}) is optional: a bare event from an
+ * older main process still gets the plain Restart toast. */
+function showUpdateToast(payload) {
+  const info = payload && typeof payload === 'object' ? payload : {};
+  const existing = document.querySelector('.update-toast');
+  if (existing) existing.remove(); // "ready" supersedes a macOS "available" toast
+  const toast = document.createElement('div');
+  toast.className = 'update-toast';
+  const label = document.createElement('span');
+  label.textContent = info.version ? `Update v${info.version} ready` : 'Update downloaded — restart to apply';
+  toast.appendChild(label);
+  if (info.notes) {
+    const whatsNew = document.createElement('button');
+    whatsNew.className = 'update-toast-link';
+    whatsNew.textContent = "What's new";
+    whatsNew.addEventListener('click', () => showWhatsNewModal({ version: info.version, notes: info.notes, restart: true }));
+    toast.appendChild(whatsNew);
+  }
+  const restart = document.createElement('button');
+  restart.textContent = 'Restart';
+  restart.addEventListener('click', () => window.ninjaApi.restartToUpdate());
+  toast.appendChild(restart);
+  document.body.appendChild(toast);
+}
+
+/** macOS (unsigned, no auto-install): an update exists — show its notes and a Download button that
+ * opens the GitHub releases page in the system browser. */
+function showUpdateAvailableToast(payload) {
+  const info = payload && typeof payload === 'object' ? payload : {};
   if (document.querySelector('.update-toast')) return;
   const toast = document.createElement('div');
   toast.className = 'update-toast';
-  toast.innerHTML = `<span>Update downloaded — restart to apply</span><button>Restart</button>`;
-  toast.querySelector('button').addEventListener('click', () => window.ninjaApi.restartToUpdate());
+  const label = document.createElement('span');
+  label.textContent = info.version ? `Update v${info.version} available` : 'Update available';
+  toast.appendChild(label);
+  if (info.notes) {
+    const whatsNew = document.createElement('button');
+    whatsNew.className = 'update-toast-link';
+    whatsNew.textContent = "What's new";
+    whatsNew.addEventListener('click', () => showWhatsNewModal({ version: info.version, notes: info.notes, url: info.url }));
+    toast.appendChild(whatsNew);
+  }
+  if (info.url) {
+    const download = document.createElement('button');
+    download.textContent = 'Download';
+    download.addEventListener('click', () => window.ninjaApi.openExternal(info.url));
+    toast.appendChild(download);
+  }
   document.body.appendChild(toast);
+}
+
+/** "What's new" modal (About-modal pattern). The notes come from a remote release body, so they go in
+ * with textContent ONLY — never innerHTML. opts: {version, notes, restart?, url?, startup?}. */
+function showWhatsNewModal(opts) {
+  if (document.querySelector('.whatsnew-overlay')) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay whatsnew-overlay';
+  const box = document.createElement('div');
+  box.className = 'modal-box whatsnew-box';
+  const title = document.createElement('p');
+  title.className = 'whatsnew-title';
+  title.textContent = opts.startup
+    ? `What's new in v${opts.version}`
+    : opts.version ? `What's new in v${opts.version}` : "What's new";
+  const body = document.createElement('div');
+  body.className = 'whatsnew-notes';
+  body.textContent = opts.notes || 'Bug fixes and improvements.';
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  box.append(title, body, actions);
+  overlay.appendChild(box);
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') finish();
+  };
+  const finish = () => {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+  };
+  const addButton = (text, cls, handler) => {
+    const btn = document.createElement('button');
+    btn.textContent = text;
+    if (cls) btn.className = cls;
+    btn.addEventListener('click', handler);
+    actions.appendChild(btn);
+  };
+  if (opts.url) addButton('Download', 'modal-ok', () => window.ninjaApi.openExternal(opts.url));
+  if (opts.restart) addButton('Restart', 'modal-ok', () => window.ninjaApi.restartToUpdate());
+  addButton('Close', opts.url || opts.restart ? '' : 'modal-ok', finish);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) finish();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
 }
 
 /** Route to the right view for the current query — the single source of truth for what
@@ -2391,6 +2504,10 @@ function renderResults(query) {
   const rates = effectiveRates(gameData);
   const allCategories = categoryEntries(gameData);
   const superCat = superCategoryForScope(categoryScope);
+  if (superCat && superCat.key === 'top-movers') {
+    renderTopMoversView(query, gameData, rates);
+    return;
+  }
   const categories = superCat
     ? allCategories.filter(([cat]) => superCat.match(cat))
     : categoryScope
@@ -3062,7 +3179,7 @@ const MOVERS_MIN_BASE = 1; // value floor in base currency — cheap items swing
 
 /** Biggest 7-day gainers/losers across every cached category, floored to skip cheap-item noise.
  * Uses the numeric `changeValue` (poe.ninja's 7-day sparkline totalChange) added in normalizeRow. */
-function getMovers(gameData, rates) {
+function getMovers(gameData, rates, limit = MOVERS_LIMIT, query = '') {
   const hideThin = hideThinEnabled();
   let thinHidden = 0;
   const base = currentGame === 'poe2' ? 'Exalted' : 'Chaos';
@@ -3071,6 +3188,7 @@ function getMovers(gameData, rates) {
     if (!entry || !Array.isArray(entry.items)) continue;
     for (const item of entry.items) {
       if (typeof item.changeValue !== 'number' || item.amount === null) continue;
+      if (query && !itemMatches(item, query)) continue;
       if (rates && rates.primary) {
         const inBase = convertAmount(item.amount, item.unit, base, rates);
         if (inBase === null || inBase < MOVERS_MIN_BASE) continue; // floor out cheap ±300% noise
@@ -3082,8 +3200,8 @@ function getMovers(gameData, rates) {
   flat.sort((a, b) => b.change - a.change);
   return {
     thinHidden,
-    gainers: flat.filter((x) => x.change > 0).slice(0, MOVERS_LIMIT),
-    losers: flat.filter((x) => x.change < 0).slice(-MOVERS_LIMIT).reverse(),
+    gainers: flat.filter((x) => x.change > 0).slice(0, limit),
+    losers: flat.filter((x) => x.change < 0).slice(-limit).reverse(),
   };
 }
 
@@ -3106,6 +3224,43 @@ function buildMoverSections(gameData, rates) {
   // Only on the overview: on the Search All list, renderResults' own footer already reports hidden rows.
   if (moverNote && nodes.length > 0 && searchAllView === 'overview') nodes.push(moverNote);
   return nodes;
+}
+
+const MOVERS_VIEW_SHOWN = 50; // rows per list in the Top Gainers/Losers view before "Show more"
+
+/** The Top Gainers/Losers view: ★ Favorites + ▲ gainers + ▼ losers (50 each, "Show more" for the rest),
+ * no merged item list. A typed query filters favorites and movers alike via itemMatches. Never touches
+ * searchAllView, so a background re-render stays on this view (see rerenderSearchAll). */
+function renderTopMoversView(query, gameData, rates) {
+  let favCount = 0;
+  const favSection = buildFavoritesSection(query, () => renderResults(query));
+  if (favSection) {
+    resultsContainer.appendChild(favSection);
+    favCount = Number(favSection.dataset.count || 0);
+  }
+  const movers = getMovers(gameData, rates, Infinity, query);
+  let moverCount = 0;
+  for (const [key, title, list] of [
+    ['__gainers', '▲ Top Gainers (7d)', movers.gainers],
+    ['__losers', '▼ Top Losers (7d)', movers.losers],
+  ]) {
+    if (list.length === 0) continue;
+    moverCount += list.length;
+    const limit = categoryRenderLimit[key] || MOVERS_VIEW_SHOWN;
+    resultsContainer.appendChild(buildCollapsibleSection(key, title, list.length, '', (itemsDiv) => {
+      const liqMax = liquidityMaxOf(list.map((m) => m.item));
+      list.slice(0, limit).forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, query, rates, '', liqMax)));
+      appendShowMoreIfNeeded(itemsDiv, key, list.length, limit, () => renderResults(query));
+    }));
+  }
+  const thinNote = thinHiddenNote(movers.thinHidden);
+  if (thinNote && moverCount > 0) resultsContainer.appendChild(thinNote);
+  if (favCount === 0 && moverCount === 0) {
+    resultsContainer.innerHTML = query
+      ? `<div class="no-results">No gainers/losers or favorites match "${escapeHtml(query)}" in ${currentGame.toUpperCase()}</div>`
+      : `<div class="empty-state"><p>No price movement to show yet — pin a favorite or wait for the next refresh.</p></div>`;
+  }
+  dataStatus.textContent = `${moverCount} movers${favCount ? `, ${favCount} favorites` : ''}`;
 }
 
 // The category-by-category browsing list this used to render is now the permanent left sidebar
@@ -3237,7 +3392,7 @@ function refreshFavoriteCategories(game) {
 
   for (const slug of slugs) categoryRefreshing[slug] = true;
   // Show 'loading…' placeholders for anything not cached yet, right away.
-  if (currentGame === game && categoryScope === SEARCH_ALL_SCOPE && !settingsOpen && getFavoriteItems(game).some((f) => f.missing)) rerenderSearchAll();
+  if (currentGame === game && isFavoritesScope(categoryScope) && !settingsOpen && getFavoriteItems(game).some((f) => f.missing)) rerenderSearchAll();
   favRefreshInFlight = (async () => {
     try {
       await Promise.all(slugs.map((slug) => window.ninjaApi.fetchCategory(game, league, slug)
@@ -3250,11 +3405,16 @@ function refreshFavoriteCategories(game) {
       for (const slug of slugs) categoryRefreshing[slug] = false;
       favRefreshInFlight = null;
     }
-    if (currentGame === game && currentLeague[game] === league && categoryScope === SEARCH_ALL_SCOPE && !settingsOpen) {
+    if (currentGame === game && currentLeague[game] === league && isFavoritesScope(categoryScope) && !settingsOpen) {
       rerenderSearchAll();
     }
   })();
   return favRefreshInFlight;
+}
+
+/** Scopes that show the ★ Favorites section and so re-render after refreshFavoriteCategories. */
+function isFavoritesScope(scope) {
+  return scope === SEARCH_ALL_SCOPE || scope === TOP_MOVERS_SCOPE;
 }
 
 /** Re-render whichever Search All presentation is showing, without re-triggering the refresh. */
@@ -3263,7 +3423,7 @@ function rerenderSearchAll() {
   if (q.length === 1) return;
   suppressFavRefresh = true;
   try {
-    if (q.length >= 2 || searchAllView === 'list') renderResults(q);
+    if (q.length >= 2 || searchAllView === 'list' || categoryScope === TOP_MOVERS_SCOPE) renderResults(q);
     else showOverview();
   } finally {
     suppressFavRefresh = false;
