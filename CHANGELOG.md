@@ -30,6 +30,11 @@
 - **New-category notice** — when poe.ninja adds a category (e.g. a new league item type), a banner says so
   and the sidebar tags it "new" for a week; if its prices couldn't be loaded, the banner says that too.
   New categories are checked at app start (if the last check is over a day old) and at each 12-hour refresh.
+- **Viscera in Mechanic Rewards (PoE1)** — Covens' Viscera are listed under the boss they come from
+  (Shaper & Elder, Sirus, Maven, Exarch & Eater, Synthesis, Covens), matched by name.
+- **Hover tooltips for new league items** — the item-description data was refreshed for Covens and
+  Conquerors (e.g. Threads, new Soul Cores and Runes); the tool that collects it works again after
+  poe.ninja changed its site.
 
 ## 1.1.8 — 2026-12-11
 

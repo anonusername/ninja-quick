@@ -30,6 +30,11 @@ full history is in [CHANGELOG.md](../CHANGELOG.md).
   visible.
 - **"What's new" missed most changes.** It now includes the whole release, plus every version you skipped.
 - **About → "View on GitHub" did nothing.** The app's GitHub page is now allowed as an external link.
+- **New league items had no hover tooltip.** The description collector stopped working when poe.ninja
+  changed how its site stores item ids. It's fixed, and descriptions were refreshed for Covens and
+  Conquerors.
+- **Old GitHub releases had no notes.** Each release now carries its CHANGELOG section, so "What's new"
+  can show every version you skipped.
 
 ## 1.1.8 — 2026-12-11
 
