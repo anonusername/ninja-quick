@@ -72,6 +72,14 @@ npx electron . --dev   # opens a real window with DevTools; Ctrl-C to quit
   whatever calls it. `window.alert()`/`confirm()` have the same kind of embedder-dependent support
   in Electron and should be similarly distrusted without testing first.
 
+- **Never open a test window on the gaming monitor.** The user plays PoE on their primary display.
+  The driver's `launch` moves every app window to a non-primary display, or parks it off-screen when
+  there's only one display, and blurs it so it never steals focus (`moveOutOfTheWay` in `driver.mjs`;
+  screenshots still work via CDP). One-off Playwright/CDP scripts must do the same: after
+  `firstWindow()`, run the same `electronApp.evaluate(({BrowserWindow, screen}) => …)` move. A plain
+  spawned electron can also start hidden (`show:false` is not available from the CLI, so use the
+  evaluate move). Only set `NINJA_TEST_ONSCREEN=1` if the user asks to watch.
+
 - **`ELECTRON_RUN_AS_NODE=1` may be set in this shell.** If it is, Electron runs as plain Node
   and `require('electron')` (and Playwright's `executablePath` launch) misbehaves —
   `app`/`net`/`BrowserWindow` come back `undefined` or the process never becomes a real GUI

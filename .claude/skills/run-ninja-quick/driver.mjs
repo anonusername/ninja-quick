@@ -20,16 +20,42 @@ let app = null;
 let page = null;
 let consoleErrors = [];
 
+// The user plays PoE on their primary monitor, so a test window must never pop up or take focus there.
+// Move every app window onto a NON-primary display; with only one display, park it off-screen
+// (Playwright screenshots use CDP capture, so they still work). Then blur so it doesn't hold focus.
+// Set NINJA_TEST_ONSCREEN=1 to skip this when you genuinely need to watch the window.
+async function moveOutOfTheWay(electronApp) {
+  if (process.env.NINJA_TEST_ONSCREEN === '1') return;
+  try {
+    const where = await electronApp.evaluate(({ BrowserWindow, screen }) => {
+      const primary = screen.getPrimaryDisplay();
+      const other = screen.getAllDisplays().find((d) => d.id !== primary.id);
+      for (const win of BrowserWindow.getAllWindows()) {
+        const [w, h] = win.getSize();
+        if (other) win.setPosition(other.workArea.x + 20, other.workArea.y + 20);
+        else win.setPosition(-w - 4000, -h - 4000);
+        win.blur();
+      }
+      return other ? `display ${other.id}` : 'off-screen';
+    });
+    console.log(`test window moved ${where} (away from the primary/game monitor)`);
+  } catch (err) {
+    console.log('could not move test window:', err.message);
+  }
+}
+
 const COMMANDS = {
   // Deliberately does NOT pass --dev by default: DevTools docks inside the same (fairly
   // narrow, 480px-wide) window and squeezes the real content viewport down to ~150px, which
   // silently breaks layout checks that have nothing to do with the app itself. Pass "dev" as
   // an arg only when you specifically need DevTools open.
+  // (see moveOutOfTheWay below: test windows never land on the monitor the user games on)
   async launch(arg) {
     if (app) return console.log('already launched');
     const args = arg === 'dev' ? [APP_DIR, '--dev'] : [APP_DIR];
     app = await electron.launch({ executablePath: electronBin, args, timeout: 30_000 });
     page = await app.firstWindow();
+    await moveOutOfTheWay(app);
     consoleErrors = [];
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
