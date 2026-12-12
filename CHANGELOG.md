@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.9 — 2026-12-12
 
 - **Sort by price uses real value** — items priced in different currencies (e.g. Exalted unique armours vs.
   Divine weapons) are converted with the league's current exchange rate before sorting, so 200 Divine
