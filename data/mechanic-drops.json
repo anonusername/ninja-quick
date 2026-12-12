@@ -297,6 +297,23 @@
             "fragment-of-enslavement",
             "fragment-of-eradication"
           ]
+        },
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Shaper's Head$",
+              "^(greater |lesser )?Elder's Head$",
+              "^(greater |lesser )?Minotaur's Head$",
+              "^(greater |lesser )?Hydra's Head$",
+              "^(greater |lesser )?Chimera's Head$",
+              "^(greater |lesser )?Phoenix's Head$",
+              "^(greater |lesser )?Constrictor's Head$",
+              "^(greater |lesser )?Purifier's Head$",
+              "^(greater |lesser )?Enslaver's Head$",
+              "^(greater |lesser )?Eradicator's Head$"
+            ],
+            "categories": []
+          }
         }
       ],
       "sources": [
@@ -343,6 +360,18 @@
             "veritanias-crest",
             "awakening-fragment"
           ]
+        },
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Sirus' Head$",
+              "^(greater |lesser )?Baran's Head$",
+              "^(greater |lesser )?Veritania's Head$",
+              "^(greater |lesser )?Drox's Head$",
+              "^(greater |lesser )?Al-Hezmin's Head$"
+            ],
+            "categories": []
+          }
         }
       ],
       "sources": [
@@ -363,6 +392,15 @@
       "consumables": [
         {
           "category": "invitations"
+        },
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Searing Exarch's Descry$",
+              "^(greater |lesser )?Eater of Worlds' Head$"
+            ],
+            "categories": []
+          }
         }
       ],
       "sources": [
@@ -399,6 +437,14 @@
             "crescent-splinter",
             "the-mavens-writ"
           ]
+        },
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Maven's Orrery$"
+            ],
+            "categories": []
+          }
         }
       ],
       "sources": [
@@ -901,6 +947,14 @@
           "ids": [
             "synthesising-fragment"
           ]
+        },
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Venarius' Scripture$"
+            ],
+            "categories": []
+          }
         }
       ],
       "sources": [
@@ -1026,7 +1080,16 @@
     },
     "covens": {
       "label": "Covens",
-      "consumables": [],
+      "consumables": [
+        {
+          "match": {
+            "names": [
+              "^(greater |lesser )?Coven Queen's Crown$"
+            ],
+            "categories": []
+          }
+        }
+      ],
       "sources": [
         {
           "name": "The Coven Queen",
