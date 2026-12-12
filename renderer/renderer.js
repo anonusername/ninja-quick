@@ -1747,6 +1747,43 @@ function showUpdateAvailableToast(payload) {
   document.body.appendChild(toast);
 }
 
+/** Appends `text` to `el`, turning **bold** segments into <strong> elements. Text only (textContent),
+ * never innerHTML; any leftover unpaired ** is dropped. */
+function appendInlineBold(el, text) {
+  text.split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+    const clean = i % 2 ? part : part.replace(/\*\*/g, '');
+    if (!clean) return;
+    if (i % 2) {
+      const strong = document.createElement('strong');
+      strong.textContent = clean;
+      el.appendChild(strong);
+    } else {
+      el.appendChild(document.createTextNode(clean));
+    }
+  });
+}
+
+/** Builds DOM from main.js's normalized notes lines: "# " version heading, "## " section heading,
+ * "- " bullet, else paragraph. */
+function renderReleaseNotes(container, notes) {
+  let list = null;
+  for (const raw of String(notes).split('\n')) {
+    const line = raw.trim();
+    if (!line) { list = null; continue; }
+    let el;
+    if (/^# /.test(line)) { el = document.createElement('h3'); el.className = 'whatsnew-version'; appendInlineBold(el, line.slice(2)); list = null; }
+    else if (/^## /.test(line)) { el = document.createElement('h4'); el.className = 'whatsnew-section'; appendInlineBold(el, line.slice(3)); list = null; }
+    else if (/^- /.test(line)) {
+      if (!list) { list = document.createElement('ul'); list.className = 'whatsnew-list'; container.appendChild(list); }
+      const li = document.createElement('li');
+      appendInlineBold(li, line.slice(2));
+      list.appendChild(li);
+      continue;
+    } else { el = document.createElement('p'); appendInlineBold(el, line); list = null; }
+    container.appendChild(el);
+  }
+}
+
 /** "What's new" modal (About-modal pattern). The notes come from a remote release body, so they go in
  * with textContent ONLY — never innerHTML. opts: {version, notes, restart?, url?, startup?}. */
 function showWhatsNewModal(opts) {
@@ -1762,7 +1799,7 @@ function showWhatsNewModal(opts) {
     : opts.version ? `What's new in v${opts.version}` : "What's new";
   const body = document.createElement('div');
   body.className = 'whatsnew-notes';
-  body.textContent = opts.notes || 'Bug fixes and improvements.';
+  renderReleaseNotes(body, opts.notes || 'Bug fixes and improvements.');
   const actions = document.createElement('div');
   actions.className = 'modal-actions';
   box.append(title, body, actions);

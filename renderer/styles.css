@@ -1762,12 +1762,16 @@ mark {
   color: var(--accent);
 }
 
-/* What's new modal — notes are plain text, newlines preserved */
+/* What's new modal — notes built from DOM nodes; body scrolls, buttons stay pinned below */
 .whatsnew-box {
-  width: min(460px, 90vw);
+  width: min(680px, 90vw);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .whatsnew-title {
+  flex: none;
   font-size: 15px;
   font-weight: 600;
   color: var(--accent);
@@ -1775,12 +1779,51 @@ mark {
 }
 
 .whatsnew-notes {
-  max-height: 50vh;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 65vh;
   overflow-y: auto;
-  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.whatsnew-notes strong {
+  color: var(--text-primary);
+}
+
+.whatsnew-version {
+  font-size: 14px;
+  color: var(--accent);
+  margin: 12px 0 4px;
+}
+
+.whatsnew-version:first-child {
+  margin-top: 0;
+}
+
+.whatsnew-section {
+  font-size: 13px;
+  color: var(--text-primary);
+  margin: 8px 0 2px;
+}
+
+.whatsnew-notes p {
+  margin: 4px 0;
+}
+
+.whatsnew-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.whatsnew-list li {
+  margin: 0 0 6px;
+}
+
+.whatsnew-box .modal-actions {
+  flex: none;
 }
 
 /* ── Mechanic Rewards view ─────────────────── */

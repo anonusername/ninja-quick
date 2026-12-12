@@ -313,17 +313,27 @@ let updateReadyToInstall = false;
 // text, so it's flattened to plain text here and the renderer only ever uses textContent on it.
 
 // <<normalizeReleaseNotes>>
+// Output is structured plain text, one item per line: "# vX.Y.Z" = a version heading, "## text" = a
+// section heading, "- text" = a bullet, anything else = a paragraph. Inline bold survives as **text**.
+// Every other tag is dropped and entities decoded; the renderer builds DOM nodes from these lines.
 function normalizeReleaseNotes(raw) {
   if (raw === null || raw === undefined) return '';
   if (Array.isArray(raw)) {
     return raw
-      .map((entry) => (entry && typeof entry === 'object' ? normalizeReleaseNotes(entry.note) : normalizeReleaseNotes(entry)))
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return normalizeReleaseNotes(entry);
+        const body = normalizeReleaseNotes(entry.note);
+        if (!body) return '';
+        return entry.version ? `# v${String(entry.version).replace(/^v/i, '')}\n${body}` : body;
+      })
       .filter(Boolean)
       .join('\n\n');
   }
   if (typeof raw !== 'string') return '';
   let text = raw
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(strong|b)\b[^>]*>/gi, '**')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n## ')
     .replace(/<li\b[^>]*>/gi, '\n- ')
     .replace(/<br\s*\/?>|<\/(p|div|h[1-6]|ul|ol|tr)\s*>/gi, '\n')
     .replace(/<[^>]*>/g, '');
@@ -334,11 +344,15 @@ function normalizeReleaseNotes(raw) {
     .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, name) => entities[name]);
   text = text
     .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim().replace(/^[-*•]\s*/, (m) => (m ? '- ' : '')))
+    .map((line) => line
+      .replace(/[ \t]+/g, ' ')
+      .trim()
+      .replace(/^#{2,6}\s+/, '## ')
+      .replace(/^([-•]|\*(?!\*))\s+/, '- '))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return text.length > 6000 ? text.slice(0, 6000).trimEnd() + '…' : text;
+  return text.length > 20000 ? text.slice(0, 20000).trimEnd() + '…' : text;
 }
 // <</normalizeReleaseNotes>>
 
@@ -359,6 +373,8 @@ function repoUrl() {
 function initAutoUpdater() {
   if (!app.isPackaged) return;
   autoUpdater.autoDownload = true;
+  // Every version between the user's and the new one (GitHub provider returns ReleaseNoteInfo[]).
+  autoUpdater.fullChangelog = true;
   const sendToRenderer = (channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   };
