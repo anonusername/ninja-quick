@@ -40,7 +40,7 @@
 - **Cached prices survive a throttled refresh** — if poe.ninja rate-limits a refresh and sends back nothing,
   the app keeps the prices it already had instead of blanking the category.
 - **Favorites never vanish** — a pinned item that isn't loaded yet or isn't priced in the current league
-  shows as a greyed row ("loading…" / "not priced in <league>") instead of disappearing. Favorites also
+  shows as a greyed row ("loading…" / "not priced in this league") instead of disappearing. Favorites also
   stay visible on a brand-new league that has no prices yet.
 - **Favorites fetched first** — the background refresh now fetches the categories holding your favorites
   before everything else.
