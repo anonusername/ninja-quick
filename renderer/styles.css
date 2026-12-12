@@ -721,6 +721,19 @@ body {
   color: var(--text-muted);
 }
 
+.sidebar-new-tag {
+  flex-shrink: 0;
+  margin-left: 6px;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font-style: normal;
+}
+
 .sidebar-loading {
   padding: 12px 14px;
   font-size: 12px;
@@ -1953,6 +1966,19 @@ mark {
 
 .mechanics-missing:hover {
   background: transparent;
+}
+
+/* "Waiting for poe.ninja to list…" row for a self-filling mechanic with nothing on the market yet. */
+.mechanics-waiting {
+  margin: 6px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.category-items > .mechanics-waiting {
+  grid-column: 1 / -1;
 }
 
 /* Per-row mechanic tag, shown in the merged "one list" view so you can still tell which mechanic

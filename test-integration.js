@@ -68,7 +68,27 @@ async function topExpensiveItemsForLeague(game, league) {
 // toPrimaryEquivalent instead of importing convertAmount. Kept tiny so drift is obvious.
 function flattenConsumablesFixture(mech, gameData) {
   const out = [];
+  const seenAuto = new Set();
   for (const spec of mech.consumables || []) {
+    if (spec.match) {
+      // Self-filling `{match: {names, categories}}` spec (mirrors renderer.js resolveConsumables):
+      // a category whose slug matches is included whole, otherwise rows whose name matches.
+      const re = (list) => (list || []).map((src) => new RegExp(src, 'i'));
+      const names = re(spec.match.names);
+      const cats = re(spec.match.categories);
+      for (const [category, entry] of Object.entries(gameData)) {
+        if (category.startsWith('__') || !entry || !Array.isArray(entry.items)) continue;
+        const whole = cats.some((r) => r.test(category));
+        for (const item of entry.items) {
+          if (!whole && !names.some((r) => r.test(item.name))) continue;
+          const key = `${category}::${item.name}`;
+          if (seenAuto.has(key)) continue;
+          seenAuto.add(key);
+          out.push({ item, category, auto: true });
+        }
+      }
+      continue;
+    }
     const entry = gameData[spec.category];
     if (!entry || !Array.isArray(entry.items)) continue;
     const hasIds = Array.isArray(spec.ids) && spec.ids.length > 0;
@@ -331,6 +351,11 @@ async function runTests() {
     }
   }
 
+}
+
+/** Test 11 — fully OFFLINE (reads only committed data + fixtures; no poe.ninja traffic). Split out of
+ * runTests so it can run alone: `NINJA_OFFLINE_ONLY=1` (or `--offline-only`) skips the network tests. */
+async function runOfflineMechanicTests() {
   // ═══ Test 11: Mechanic Rewards data + ranking (structural, offline) ══════
   // The Mechanic Rewards view ranks a curated mechanic->drops map against cached economy data.
   // These checks are OFFLINE and structural per repo policy — they validate the committed
@@ -355,7 +380,16 @@ async function runTests() {
     let ok = true;
     for (const [key, mech] of Object.entries(map)) {
       if (typeof mech.label !== 'string' || !Array.isArray(mech.consumables) || !Array.isArray(mech.sources)) ok = false;
+      if (mech.expected !== undefined && !(Array.isArray(mech.expected) && mech.expected.every((e) => typeof e === 'string'))) { ok = false; console.error(`  [${game}] bad expected list: ${key}`); }
       for (const spec of mech.consumables || []) {
+        if (spec.match) {
+          // Self-filling spec: needs at least one compilable pattern and no fixed category/ids.
+          const lists = [spec.match.names, spec.match.categories];
+          const compiles = lists.every((l) => l === undefined || (Array.isArray(l) && l.every((src) => { try { new RegExp(src, 'i'); return typeof src === 'string'; } catch { return false; } })));
+          const nonEmpty = lists.some((l) => Array.isArray(l) && l.length > 0);
+          if (!compiles || !nonEmpty || spec.category || spec.ids) { ok = false; console.error(`  [${game}] bad match spec: ${key}`); }
+          continue;
+        }
         if (!cats.includes(spec.category)) { ok = false; console.error(`  [${game}] bad consumable category: ${key} -> ${spec.category}`); }
         if (spec.ids && !IDS_ALLOWED.has(spec.category)) { ok = false; console.error(`  [${game}] ids on a non-exchange-family category (would silently no-op): ${key} -> ${spec.category}`); }
       }
@@ -397,6 +431,24 @@ async function runTests() {
   const top = topDropFixture(rankMech, fixture, toPrimary);
   assert(top && top.value === 20, `Top single-drop value picks the most valuable drop (got ${top && top.value})`);
 
+  // Self-filling `match` spec: a fake `forgemarks` category matches whole, a stray currency row matches by
+  // name, and look-alike names ("The Triskelion Reforged", "Vorana's Siege") must NOT match.
+  const conq = getMechanicMap('poe2').conquerors;
+  assert(conq && Array.isArray(conq.expected) && conq.expected.length > 0, 'poe2 `conquerors` mechanic exists with an expected list');
+  const matchFixture = {
+    forgemarks: { items: [ { name: 'Anything Here', amount: 3, unit: 'Divine' }, { name: 'Other', amount: 1, unit: 'Divine' } ] },
+    currency: { items: [ { name: 'Bloodvial of Komaki', amount: 2, unit: 'Divine' }, { name: 'Chaos Orb', amount: 1, unit: 'Divine' } ] },
+    'unique-armour': { items: [ { name: 'The Triskelion Reforged', amount: 9, unit: 'Divine' } ] },
+    fragments: { items: [ { name: "Vorana's Siege", amount: 1, unit: 'Divine' }, { name: 'Wraeclast Besieged', amount: 1, unit: 'Divine' }, { name: 'Siegebreaker', amount: 1, unit: 'Divine' } ] },
+  };
+  const matched = flattenConsumablesFixture(conq, matchFixture);
+  assert(matched.length === 3, `Conquerors match spec: fake forgemarks category (2) + Bloodvial row (1) match, nothing else (${matched.length})`);
+  assert(!matched.some((m) => /Reforged|Siege|Besieged/.test(m.item.name)), 'Conquerors match spec: no false positives on Reforged/Siege look-alikes');
+  assert(flattenConsumablesFixture(conq, { currency: { items: [ { name: 'Chaos Orb' } ] } }).length === 0, 'match spec: an unrelated cache resolves to nothing');
+
+}
+
+async function finish() {
   // ═══ Summary ══════
   console.log('\n' + '='.repeat(50));
   console.log(`RESULTS: ${passCount} passed, ${failCount} failed`);
@@ -408,7 +460,14 @@ async function runTests() {
   app.exit(failCount > 0 ? 1 : 0);
 }
 
-app.whenReady().then(runTests).catch((err) => {
+const OFFLINE_ONLY = process.env.NINJA_OFFLINE_ONLY === '1' || process.argv.includes('--offline-only');
+
+app.whenReady().then(async () => {
+  if (!OFFLINE_ONLY) await runTests();
+  else console.log('NINJA_OFFLINE_ONLY: skipping the network tests (1-10); running the offline mechanic block only');
+  await runOfflineMechanicTests();
+  await finish();
+}).catch((err) => {
   console.error('Test crashed:', err);
   app.exit(1);
 });
