@@ -510,17 +510,64 @@ async function ensureMechanicMap(game = currentGame) {
     // First-run default: every mechanic checked. A saved (possibly empty) set is respected as-is.
     const saved = loadCheckedMechanics(game);
     checkedMechanicsByGame[game] = saved !== null ? saved : new Set(Object.keys(map));
+    // A mechanic added to the committed map after the user saved a selection would otherwise stay
+    // unchecked forever. Track which keys were already offered; unseen ones start checked. (Legacy
+    // bootstrap — no list stored yet: only the self-filling `expected` entries count as new.)
+    const knownKey = `ninja_known_mechanics_${game}`;
+    let known = null;
+    try { known = JSON.parse(localStorage.getItem(knownKey)); } catch { known = null; }
+    if (!Array.isArray(known)) known = Object.keys(map).filter((k) => !(map[k] && map[k].expected));
+    if (saved !== null) for (const k of Object.keys(map)) if (!known.includes(k)) checkedMechanicsByGame[game].add(k);
+    localStorage.setItem(knownKey, JSON.stringify(Object.keys(map)));
   }
   if (game === currentGame) pointMechanicRefs();
+}
+
+/** Compile a `match` spec's regex strings (case-insensitive) once; an invalid pattern is skipped, not thrown. */
+const matchSpecCache = new WeakMap();
+function compileMatchSpec(spec) {
+  let c = matchSpecCache.get(spec);
+  if (c) return c;
+  const compile = (list) => (Array.isArray(list) ? list : []).flatMap((src) => {
+    try { return [new RegExp(src, 'i')]; } catch { return []; }
+  });
+  const m = spec.match || {};
+  c = { names: compile(m.names), categories: compile(m.categories) };
+  matchSpecCache.set(spec, c);
+  return c;
 }
 
 /** Rows for a mechanic's consumables from the cache. `{category}` = whole category; `{category, ids}`
  * restricts to specific ids — but only exchange-family categories carry stable slug ids, and older
  * caches predate the `id` field entirely, so if no row in that category has an id we fall back to
- * the whole category rather than dropping everything. */
+ * the whole category rather than dropping everything.
+ *
+ * `{match: {names, categories}}` is the self-filling, best-effort form: every cached category whose slug
+ * or live label matches a `categories` pattern is included whole; otherwise rows whose name matches a
+ * `names` pattern are. Deduped by category::name; rows carry `auto: true` so the UI can tag them
+ * "auto-matched" (they come from a pattern, not the hand-verified map). */
 function resolveConsumables(mech, gameData, query) {
   const out = [];
+  const seenAuto = new Set();
   for (const spec of mech.consumables || []) {
+    if (spec.match) {
+      const { names, categories } = compileMatchSpec(spec);
+      for (const [category, entry] of categoryEntries(gameData)) {
+        if (!entry || !Array.isArray(entry.items)) continue;
+        const label = ((liveCategories[currentGame] || []).find((c) => c.slug === category) || {}).label || '';
+        const wholeCategory = categories.some((re) => re.test(category) || (label && re.test(label)));
+        for (const item of entry.items) {
+          if (!item || typeof item.name !== 'string') continue;
+          if (!wholeCategory && !names.some((re) => re.test(item.name))) continue;
+          const dedupeKey = `${category}::${item.name}`;
+          if (seenAuto.has(dedupeKey)) continue;
+          seenAuto.add(dedupeKey);
+          if (query && !itemMatches(item, query)) continue;
+          out.push({ item, category, auto: true });
+        }
+      }
+      continue;
+    }
     const entry = gameData[spec.category];
     if (!entry || !Array.isArray(entry.items)) continue;
     const hasIds = Array.isArray(spec.ids) && spec.ids.length > 0;
@@ -532,6 +579,14 @@ function resolveConsumables(mech, gameData, query) {
     }
   }
   return out;
+}
+
+/** True when a mechanic carries `expected` items and the UNFILTERED resolution (no search query, ignoring
+ * "Consumables only") finds nothing — i.e. poe.ninja simply hasn't listed them yet. Never an error. */
+function mechanicIsWaiting(mech, gameData) {
+  if (!Array.isArray(mech.expected) || mech.expected.length === 0) return false;
+  if (resolveConsumables(mech, gameData, '').length > 0) return false;
+  return !(mech.sources || []).some((s) => resolveSourceUniques(s, gameData, '').found.length > 0);
 }
 
 /** For a source's `uniques` (matched by NAME against unique-* categories): returns
@@ -1328,18 +1383,108 @@ const errorDismissBtn = document.getElementById('error-dismiss');
 // few months. main.js handles caching/freshness (24h TTL) and falls back to a static list if
 // poe.ninja is unreachable, so this call is cheap on every repeat after the first per league.
 
-async function loadLiveCategories(game) {
+/** `reread` = the single re-read after a background full fetch completes: no skeleton flash, and on an
+ * error / empty result the PREVIOUS list is kept (the initial load still falls back to []). */
+async function loadLiveCategories(game, reread = false) {
   const league = currentLeague[game];
   if (!league) return;
-  if (currentGame === game) categorySidebar.innerHTML = skeletonRows(7, 'skeleton-sidebar');
+  if (!reread && currentGame === game) categorySidebar.innerHTML = skeletonRows(7, 'skeleton-sidebar');
   try {
     const result = await window.ninjaApi.getLiveCategories(game, league);
-    liveCategories[game] = Array.isArray(result.categories) ? result.categories : [];
+    const list = result && Array.isArray(result.categories) ? result.categories : [];
+    if (!reread || list.length > 0) liveCategories[game] = list;
+    // League may have changed while the IPC was in flight — only trust `added` for the league it was read for.
+    if (currentLeague[game] === league) {
+      addedCategories[game] = result && Array.isArray(result.added) ? result.added : [];
+      addedCategoriesLeague[game] = league;
+    }
   } catch (err) {
     console.error(`loadLiveCategories(${game}) failed:`, err);
-    liveCategories[game] = [];
+    if (!reread) liveCategories[game] = [];
   }
-  if (currentGame === game) renderCategorySidebar();
+  if (currentGame === game) {
+    renderCategorySidebar();
+    syncNewCategoryNotice();
+  }
+}
+
+// ── "poe.ninja added a category" notice ─────
+// main.js diffs each discovery against a cumulative `seen` set and reports slugs it hasn't seen before
+// as `added` ({slug, label, firstSeen}, kept 30 days). The sidebar tags them "new" for 7 days; an info
+// banner (never lastFetchError) shows until dismissed, which is remembered per game+league.
+const NEW_CATEGORY_TAG_MS = 7 * 24 * 60 * 60 * 1000;
+let addedCategories = { poe1: [], poe2: [] };
+let addedCategoriesLeague = { poe1: null, poe2: null };
+let newCategoryNoticeActive = false;
+
+function addedCategoriesFor(game) {
+  const league = currentLeague[game];
+  if (!league || addedCategoriesLeague[game] !== league) return [];
+  const live = new Set((liveCategories[game] || []).map((c) => c.slug));
+  return (addedCategories[game] || []).filter((a) => a && a.slug && live.has(a.slug));
+}
+
+function isNewCategory(game, slug) {
+  return addedCategoriesFor(game).some((a) => a.slug === slug && Date.now() - a.firstSeen < NEW_CATEGORY_TAG_MS);
+}
+
+function acknowledgedCategoriesKey(game) { return `ninja_seen_categories_${game}_${currentLeague[game]}`; }
+
+function loadAcknowledgedCategories(game) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(acknowledgedCategoriesKey(game)));
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch { return new Set(); }
+}
+
+function unacknowledgedAddedCategories(game) {
+  const ack = loadAcknowledgedCategories(game);
+  return addedCategoriesFor(game).filter((a) => !ack.has(a.slug));
+}
+
+/** Banner text for the unacknowledged added categories; the variant notes ones fetched but empty (a
+ * failed API-type guess leaves a category listed with no rows). */
+function newCategoryNoticeText(game, pending) {
+  const gameData = cachedData[game] || {};
+  const labelOf = (a) => a.label || ((liveCategories[game] || []).find((c) => c.slug === a.slug) || {}).label || formatCategoryName(a.slug);
+  const names = pending.map(labelOf);
+  const emptyNames = pending
+    .filter((a) => gameData[a.slug] && Array.isArray(gameData[a.slug].items) && gameData[a.slug].items.length === 0)
+    .map(labelOf);
+  let text = `poe.ninja added a new categor${names.length === 1 ? 'y' : 'ies'}: ${names.join(', ')}`;
+  if (emptyNames.length > 0) {
+    text += names.length === 1 ? ", but its prices couldn't be loaded yet" : `, but prices for ${emptyNames.join(', ')} couldn't be loaded yet`;
+  }
+  return text;
+}
+
+function showNewCategoryNotice(game, pending) {
+  if (game !== currentGame) return;
+  errorBanner.classList.add('info');
+  errorMessageEl.textContent = newCategoryNoticeText(game, pending);
+  errorBanner.style.display = 'flex';
+  newCategoryNoticeActive = true;
+}
+
+/** Raise/refresh/retract the new-category notice without disturbing a real error, the empty-league
+ * notice (both outrank it) or a transient rate-limit notice. */
+function syncNewCategoryNotice() {
+  const pending = unacknowledgedAddedCategories(currentGame);
+  if (pending.length === 0) {
+    if (newCategoryNoticeActive) dismissError();
+    return;
+  }
+  if (lastFetchError[currentGame] || newLeagueNoticeActive) return;
+  if (errorBanner.style.display === 'flex' && !newCategoryNoticeActive) return;
+  showNewCategoryNotice(currentGame, pending);
+}
+
+/** The user dismissed the notice — remember it so it doesn't come back for these categories. */
+function acknowledgeNewCategories() {
+  if (!newCategoryNoticeActive) return;
+  const ack = loadAcknowledgedCategories(currentGame);
+  for (const a of unacknowledgedAddedCategories(currentGame)) ack.add(a.slug);
+  localStorage.setItem(acknowledgedCategoriesKey(currentGame), JSON.stringify([...ack]));
 }
 
 function buildSidebarItemRow(cat, gameData) {
@@ -1352,6 +1497,7 @@ function buildSidebarItemRow(cat, gameData) {
   row.className = `sidebar-item ${categoryScope === cat.slug ? 'active' : ''} ${count === null ? 'unloaded' : ''}`;
   row.innerHTML = `
     <span class="sidebar-item-label">${escapeHtml(label)}</span>
+    ${isNewCategory(currentGame, cat.slug) ? '<span class="sidebar-new-tag" title="poe.ninja added this category recently">new</span>' : ''}
     <span class="sidebar-item-count">${count === null ? '' : count}</span>
     ${needsRefresh ? refreshButtonHtml(cat.slug) : ''}
   `;
@@ -1667,6 +1813,13 @@ async function selectSidebarCategory(slug) {
       if (data.current === data.total && currentGame === data.gameKey && currentLeague[data.gameKey] === data.leagueSlug) {
         if (leagueHasNoEconomyData(freshCache, data.gameKey)) showNewLeagueNotice(data.gameKey);
         else clearNewLeagueNotice();
+      }
+
+      // Once per completed full fetch (not per progress tick): the fetch run itself may have refreshed
+      // the live category list (a stale discovery is re-scraped at its start), so re-read it — keeping
+      // the previous list on error — to surface newly added categories without an app restart.
+      if (data.current === data.total && currentGame === data.gameKey && currentLeague[data.gameKey] === data.leagueSlug) {
+        loadLiveCategories(data.gameKey, true).catch((err) => console.error('loadLiveCategories re-read error:', err));
       }
     } catch (err) {
       console.error('Fetch progress handler error:', err);
@@ -2222,7 +2375,7 @@ function pendingMechanicCategories(gameData) {
   for (const key of checkedMechanics) {
     const mech = mechanicMap[key];
     if (!mech) continue;
-    for (const spec of mech.consumables || []) needed.add(spec.category);
+    for (const spec of mech.consumables || []) if (spec.category) needed.add(spec.category); // `match` specs have no fixed slug
     // A mechanic with boss uniques depends on the unique-* categories those live in.
     if ((mech.sources || []).some((s) => (s.uniques || []).length > 0)) {
       for (const [category, entry] of categoryEntries(gameData)) {
@@ -2281,6 +2434,14 @@ function detectTabletMechanics(gameData) {
     else if (!POE2_TABLET_WILDCARDS.has(type)) unknownTablets.push(type);
   }
   return { includedKeys, unknownTablets };
+}
+
+/** "Waiting for poe.ninja to list: …" row for a mechanic whose `expected` items aren't on the market yet. */
+function buildWaitingNote(mech, key, withLabel = true) {
+  const row = document.createElement('div');
+  row.className = 'mechanics-waiting'; // full-width spanning row (not a grid item-row)
+  row.textContent = `${withLabel ? `${mech.label || key}: ` : ''}Waiting for poe.ninja to list: ${mech.expected.join('; ')}`;
+  return row;
 }
 
 /** The Mechanic Rewards panel: mechanic checkboxes (+ Select All/None + Mechanic Consumables
@@ -2449,12 +2610,16 @@ function renderMechanicsView(query) {
     for (const key of activeKeys) {
       const mech = mechanicMap[key];
       const mechLabel = mech.label || key;
-      for (const c of resolveConsumables(mech, gameData, query)) merged.push({ ...c, mechLabel });
+      for (const c of resolveConsumables(mech, gameData, query)) merged.push({ ...c, mechLabel: c.auto ? `${mechLabel} · auto-matched` : mechLabel });
       // Unpriced/missing uniques are omitted here — they'd have no value to sort by; they stay
       // visible in the by-mechanic view. Only priced `found` uniques join the merged list.
       if (includeUniques) for (const source of mech.sources || []) {
         for (const f of resolveSourceUniques(source, gameData, query).found) merged.push({ ...f, mechLabel });
       }
+    }
+    for (const key of activeKeys) {
+      const mech = mechanicMap[key];
+      if (mechanicIsWaiting(mech, gameData)) resultsContainer.appendChild(buildWaitingNote(mech, key));
     }
     const sorted = sortByAmount(merged, mechanicSortMode, byValue);
     const limitKey = '__mechanic_merged';
@@ -2473,11 +2638,12 @@ function renderMechanicsView(query) {
 
   // ── By-mechanic mode: sections still ordered by top-drop value; item rows sorted per the view sort ──
   const ranked = activeKeys
-    .map((key) => ({ key, mech: mechanicMap[key], ...mechanicTopDrop(mechanicMap[key], gameData, rates) }))
-    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    .map((key) => ({ key, mech: mechanicMap[key], waiting: mechanicIsWaiting(mechanicMap[key], gameData), ...mechanicTopDrop(mechanicMap[key], gameData, rates) }))
+    // A mechanic still waiting on poe.ninja ranks after everything else, including unpriced ones.
+    .sort((a, b) => (b.waiting ? -2 : b.value ?? -1) - (a.waiting ? -2 : a.value ?? -1));
 
-  for (const { key, mech, top } of ranked) {
-    const topLabel = top ? `${escapeHtml(top.item.name)} · ${escapeHtml(formatDisplayValue(top.item, rates))}` : 'no priced drop yet';
+  for (const { key, mech, top, waiting } of ranked) {
+    const topLabel = waiting ? 'waiting for poe.ninja' : top ? `${escapeHtml(top.item.name)} · ${escapeHtml(formatDisplayValue(top.item, rates))}` : 'no priced drop yet';
     const section = buildCollapsibleSection(
       `__mech_${key}`,
       escapeHtml(mech.label || key),
@@ -2488,13 +2654,14 @@ function renderMechanicsView(query) {
       (itemsDiv) => {
         // Consumables sub-list
         const consumables = resolveConsumables(mech, gameData, query);
+        if (waiting) itemsDiv.appendChild(buildWaitingNote(mech, key, false));
         if (consumables.length > 0) {
           const subHeader = document.createElement('div');
           subHeader.className = 'mechanics-subheader';
           subHeader.textContent = 'Consumables';
           itemsDiv.appendChild(subHeader);
-          sortByAmount(consumables, mechanicSortMode, byValue).forEach(({ item, category }) =>
-            itemsDiv.appendChild(buildItemRow(item, category, query, rates))
+          sortByAmount(consumables, mechanicSortMode, byValue).forEach(({ item, category, auto }) =>
+            itemsDiv.appendChild(buildItemRow(item, category, query, rates, auto ? 'auto-matched' : ''))
           );
         }
         // Boss/encounter source sections (hidden by the "Consumables only" content filter)
@@ -3838,6 +4005,7 @@ function showError(message, game = currentGame) {
   lastFetchError[game] = message;
   if (game !== currentGame) return;
   errorBanner.classList.remove('info');   // this is a real error — red styling, not the info variant
+  newCategoryNoticeActive = false;
   errorMessageEl.textContent = message;
   errorBanner.style.display = 'flex';
 }
@@ -3845,6 +4013,7 @@ function showError(message, game = currentGame) {
 function dismissError() {
   errorBanner.style.display = 'none';
   newLeagueNoticeActive = false;
+  newCategoryNoticeActive = false;
 }
 
 /** Display name for a league slug (from the live index-state list), falling back to the slug. */
@@ -3902,7 +4071,9 @@ function reevaluateBanner() {
   if (lastFetchError[currentGame]) { showError(lastFetchError[currentGame], currentGame); return; }
   if (!fetching[currentGame] && leagueHasNoEconomyData(cachedData[currentGame] || {}, currentGame)) {
     showNewLeagueNotice(currentGame);
+    return;
   }
+  syncNewCategoryNotice();
 }
 
 /** Shows the same dismissable banner as showError, but for a refresh-rate-limit denial rather
@@ -3911,11 +4082,15 @@ function reevaluateBanner() {
  * throttled refresh of an already-loaded category is not a load failure. */
 function showRateLimitNotice(message) {
   errorBanner.classList.remove('info');
+  newCategoryNoticeActive = false;
   errorMessageEl.textContent = message;
   errorBanner.style.display = 'flex';
 }
 
-errorDismissBtn.addEventListener('click', dismissError);
+errorDismissBtn.addEventListener('click', () => {
+  acknowledgeNewCategories(); // only a user dismissal acknowledges (programmatic dismissError() does not)
+  dismissError();
+});
 
 function updateStatus() {
   const gameData = cachedData[currentGame] || {};

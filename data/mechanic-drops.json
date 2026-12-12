@@ -1,5 +1,5 @@
 {
-  "_note": "POE1 + POE2 endgame-mechanic reward map for the Mechanic Rewards view. HAND-VERIFIED from each game's wiki drop_text seed (scripts/discover-mechanic-drops.js -> mechanic-drops.candidate.json). `uniques` are mechanic/boss/encounter-LOCKED drops (world drops excluded), de-duped and stripped of wiki \"(variant)\" suffixes to match poe.ninja row names. `consumables[].category` slugs must exist in lib/categories.js for that game; `ids` (stable exchange-family slugs) subset a shared category, never on unique-* (unstable numeric ids). Re-run the seed + re-verify each league.",
+  "_note": "POE1 + POE2 endgame-mechanic reward map for the Mechanic Rewards view. HAND-VERIFIED from each game's wiki drop_text seed (scripts/discover-mechanic-drops.js -> mechanic-drops.candidate.json). `uniques` are mechanic/boss/encounter-LOCKED drops (world drops excluded), de-duped and stripped of wiki \"(variant)\" suffixes to match poe.ninja row names. `consumables[].category` slugs must exist in lib/categories.js for that game; `ids` (stable exchange-family slugs) subset a shared category, never on unique-* (unstable numeric ids). Re-run the seed + re-verify each league. A consumables entry may instead be `{ match: { names: [regex], categories: [regex] } }` (case-insensitive; resolved against whatever poe.ninja has cached, shown tagged \"auto-matched\" — best-effort, not hand-verified); a mechanic may carry `expected: [string]` shown as \"Waiting for poe.ninja to list\" while nothing matches yet.",
   "poe2": {
     "breach": {
       "label": "Breach",
@@ -208,6 +208,33 @@
             "Flesh Crucible"
           ]
         }
+      ]
+    },
+    "conquerors": {
+      "label": "Conquerors (Army / Castles)",
+      "consumables": [
+        {
+          "match": {
+            "names": [
+              "^bloodvial of\\b",
+              "\\bcrimson iron\\b",
+              "\\bscarlet hide\\b",
+              "\\bvermilion gold\\b",
+              "\\bforgemarks?\\b"
+            ],
+            "categories": [
+              "bloodvial",
+              "forgemark",
+              "reforg",
+              "conquer"
+            ]
+          }
+        }
+      ],
+      "sources": [],
+      "expected": [
+        "Bloodvials (Komaki, Eldra, Rithva, Sevira)",
+        "Forgemark materials (Crimson Iron, Scarlet Hide, Vermilion Gold)"
       ]
     }
   },

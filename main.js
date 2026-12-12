@@ -5,6 +5,7 @@ const ninjaApi = require('./lib/ninja-api');
 const { getCategories } = require('./lib/categories');
 const { getMechanicMap } = require('./lib/mechanic-drops');
 const { discoverCategories } = require('./lib/category-discovery');
+const { mergeCategoryDiscovery } = require('./lib/category-diff');
 const { autoUpdater } = require('electron-updater');
 
 // Windows taskbar grouping/notifications need a stable AppUserModelId — without it, price-alert
@@ -92,12 +93,15 @@ function writeRatesToCache(game, leagueSlug, rates) {
   fs.writeFileSync(cacheFilePath(game, leagueSlug), JSON.stringify(current, null, 2));
 }
 
-/** Write the live-discovered category list under the reserved `__categories` key. */
+/** Write the live-discovered category list under the reserved `__categories` key, alongside the
+ * cumulative `seen` slug set and the recent `added` list (see lib/category-diff.js — the first
+ * discovery seeds `seen` silently, later new slugs become `added`). Returns the written entry. */
 function writeCategoriesToCache(game, leagueSlug, categories) {
   ensureCacheDir();
   const current = readCache(game, leagueSlug);
-  current.__categories = { categories, discoveredAt: Date.now() };
+  current.__categories = mergeCategoryDiscovery(current.__categories, categories);
   fs.writeFileSync(cacheFilePath(game, leagueSlug), JSON.stringify(current, null, 2));
+  return current.__categories;
 }
 
 /**
@@ -133,8 +137,8 @@ async function getLiveCategories(gameKey, leagueSlug) {
   // scrape means poe.ninja is likely reachable, so blocking here is worth it for accuracy.
   const discovered = await discoverCategories(gameKey, leagueSlug);
   if (discovered) {
-    writeCategoriesToCache(gameKey, leagueSlug, discovered);
-    return { categories: discovered, discoveredAt: Date.now(), isFallback: false };
+    const written = writeCategoriesToCache(gameKey, leagueSlug, discovered);
+    return { ...written, isFallback: false };
   }
   return { ...cached, isFallback: false };
 }
