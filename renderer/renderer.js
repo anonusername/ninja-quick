@@ -557,7 +557,9 @@ function resolveSourceUniques(source, gameData, query) {
  * stray unconvertible row can't interleave wrongly with rows in a different unit. */
 function normalizedAmount(item, rates) {
   if (!item || item.amount === null || item.amount === undefined) return null;
-  if (!rates || !rates.primary || !rates.rates) return null;
+  // No table at all yet (rates throttled + currency not cached): raw amount, so sorting/ranking still
+  // works. With a table, an unconvertible row is null (sorts last) instead of interleaving wrongly.
+  if (!rates || !rates.primary || !rates.rates) return item.amount;
   return convertAmount(item.amount, item.unit, rates.primary, rates);
 }
 
@@ -1120,7 +1122,8 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
   const displayValue = formatDisplayValue(item, rates);
   const changeClass = item.changePercent && (item.changePercent.startsWith('+') ? 'positive' : item.changePercent.startsWith('-') ? 'negative' : '');
   const sparkline = renderSparkline(item.trend);
-  const earlyPts = isEarlyData(item) ? trendPoints(item) : -1;
+  // Badge only rows that actually show a change — "0 days of history" next to a flat 0% is noise.
+  const earlyPts = isEarlyData(item) && typeof item.changeValue === 'number' && item.changeValue !== 0 ? trendPoints(item) : -1;
   const earlyBadge = earlyPts >= 0
     ? `<span class="item-new-badge" title="${escapeHtml(`Change based on ${earlyPts} day${earlyPts === 1 ? '' : 's'} of history — league is new.`)}">new</span>`
     : '';
