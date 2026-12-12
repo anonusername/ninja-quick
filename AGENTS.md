@@ -83,6 +83,15 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
   rendered under Search All/Favs, excluded from the matching scan like `search-all`). `renderTopMoversView`
   shows Favorites + `getMovers(gameData, rates, Infinity, query)` (50 each, Show more); it's a favorites
   scope (`isFavoritesScope`) so `refreshFavoriteCategories` re-renders it.
+- **Self-filling mechanics + new-category notice:** a consumable spec may be `{match: {names, categories}}`
+  (case-insensitive regexes) instead of `{category}` — `resolveConsumables` scans every cached category
+  (slug/label hit → whole category; else name hits), rows tagged "auto-matched"; a mechanic's optional
+  `expected` list shows "Waiting for poe.ninja to list…" when the unfiltered result is empty (PoE2
+  `conquerors`). `lib/category-diff.js` keeps a cumulative `__categories.seen` (seeded silently on first
+  discovery) and recent `added` entries → info banner + 7-day sidebar "new" tag (acknowledged in
+  `ninja_seen_categories_<game>_<league>`); the sidebar list is re-read once when a background full fetch
+  completes, keeping the old list on error. `NINJA_OFFLINE_ONLY=1 npx electron test-integration.js` runs
+  only the offline mechanic block.
 - `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
   them first (pacing unchanged).
 - Recent searches are **per game** (`ninja_recent_searches_poe1/_poe2`, 8 each; the legacy shared

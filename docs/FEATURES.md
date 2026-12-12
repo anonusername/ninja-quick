@@ -43,6 +43,8 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
   each game and is refreshed by a live check in the background, because leagues add and remove categories.
   Click a category to see its full list right away. A category with no data shows a ⟳ refresh icon on its
   row.
+- **New-category notice.** When poe.ninja adds a category, a banner announces it and the sidebar tags it
+  "new" for a week. If its prices can't be loaded, the banner says so.
 - **Grouped categories.** All Uniques, All Gems, All Augments, Consumables, All Maps, All Atlas and other
   groups merge related categories into one sorted list, each with a single refresh button.
 - **Search All/Favs.** This view merges every item in the league. With no search typed, it shows ★ Favorites
@@ -60,6 +62,9 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
   - **POE 2 tablets.** POE 2 reads the Precursor Tablets on the market to mark which map mechanics are live
     this league ("🪧 in maps"), and flags tablets it has no data for.
   - **No extra traffic.** All of this runs on data that's already cached, so it makes no extra requests.
+  - **Self-filling league entries.** PoE 2's "Conquerors (Army / Castles)" entry waits for poe.ninja to
+    price the league's Bloodvials and Forgemark materials, then lists them automatically (tagged
+    "auto-matched").
 
 ## Prices and item rows
 

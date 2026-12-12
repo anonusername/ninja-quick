@@ -24,6 +24,12 @@
 - **What's new on updates** — the update notice now has a "What's new" button listing everything in the
   new version (and every version you skipped), and the first launch after updating shows it once.
   macOS, which can't auto-install, gets the notes plus a Download button.
+- **Conquerors (PoE2) fills itself in** — Mechanic Rewards has a "Conquerors (Army / Castles)" entry that
+  shows "Waiting for poe.ninja to list…" until poe.ninja prices the league's Bloodvials and Forgemark
+  materials, then picks them up automatically (tagged "auto-matched") with no app update.
+- **New-category notice** — when poe.ninja adds a category (e.g. a new league item type), a banner says so
+  and the sidebar tags it "new" for a week; if its prices couldn't be loaded, the banner says that too.
+  New categories are checked at app start (if the last check is over a day old) and at each 12-hour refresh.
 
 ## 1.1.8 — 2026-12-11
 
