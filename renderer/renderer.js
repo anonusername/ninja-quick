@@ -3103,7 +3103,8 @@ function buildMoverSections(gameData, rates) {
       list.forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, '', rates, '', liqMax)));
     }));
   }
-  if (moverNote && nodes.length > 0) nodes.push(moverNote);
+  // Only on the overview: on the Search All list, renderResults' own footer already reports hidden rows.
+  if (moverNote && nodes.length > 0 && searchAllView === 'overview') nodes.push(moverNote);
   return nodes;
 }
 

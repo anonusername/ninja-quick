@@ -71,6 +71,14 @@ click-to-toggle behavior, since there's nothing to "toggle off" to).
   returns `null` when unknown and `writeRatesToCache` never replaces a populated table with an
   unknown/empty one. Movers (`buildMoverSections`) render in the overview **and** the empty-query
   Search All/Favs list; with unknown rates `getMovers` skips its value floor instead of dropping all.
+- **Search + row signals (v1.1.9):** every query check goes through `itemMatches(item, query)` (name **or**
+  `description.baseType`; Fuse fallback indexes both). `isEarlyData` (<3 non-null trend points, nonzero
+  change) adds a "new" badge; never filter movers by it — on a new league that would empty them.
+  `isThinListing` (stash `listings` < 5, exchange `volume === 0`, no signal → not thin) dims prices and,
+  with Settings `ninja_hide_thin`, hides rows from **empty-query browse lists + movers only** — never
+  typed searches, favorites or Mechanic Rewards. `altValuesText` is the price cell's `title`
+  (Divine/Exalted/Chaos equivalents minus the unit displayed). `normalizedAmount` returns the raw amount
+  when there's no rate table at all, `null` only for a row a present table can't convert.
 - `start-fetch`/`startFetch(game, league, priority)` take the favorited slugs; `runFullFetch` fetches
   them first (pacing unchanged).
 - Recent searches are **per game** (`ninja_recent_searches_poe1/_poe2`, 8 each; the legacy shared

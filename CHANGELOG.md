@@ -9,6 +9,16 @@
   table; if a league's table is missing, it's rebuilt from the cached Divine/Exalted/Chaos Orb prices.
 - **Top Gainers / Losers are back on Search All/Favs** — shown under ★ Favorites whenever no search is
   typed (previously only on the startup overview, and dropped entirely when rates were missing).
+- **Search matches base types** — typing "bracers" (or any base like "Engraved Bracers") now finds every
+  unique built on it, with the base-type line highlighted.
+- **"new" badge on early-league changes** — a change % based on fewer than 3 days of price history gets a
+  small "new" badge (tooltip says how many days), so day-one ±100% swings are easy to read for what they are.
+- **Hide thinly-listed items** (Settings, off by default) — drops items with fewer than 5 listings (or zero
+  traded volume) from browse lists and Top Gainers/Losers, with a "N thinly-listed hidden" note. Typed
+  searches, favorites and Mechanic Rewards are never filtered. When off, thin prices are dimmed.
+- **Price in other currencies on hover** — hovering a price shows its Divine / Exalted / Chaos equivalents.
+- **Mechanic Rewards (POE2): Expedition** now includes the Shattered Triskelion and The Triskelion Reforged
+  (the Expedition pinnacle key).
 
 ## 1.1.8 — 2026-12-11
 
