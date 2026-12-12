@@ -1765,9 +1765,15 @@ function appendInlineBold(el, text) {
 
 /** Builds DOM from main.js's normalized notes lines: "# " version heading, "## " section heading,
  * "- " bullet, else paragraph. */
-function renderReleaseNotes(container, notes) {
+function renderReleaseNotes(container, notes, titleVersion) {
   let list = null;
-  for (const raw of String(notes).split('\n')) {
+  let lines = String(notes).split('\n');
+  // A single version heading that just repeats the modal title is noise — drop it.
+  const versionHeads = lines.filter((l) => /^# /.test(l.trim()));
+  if (versionHeads.length === 1 && titleVersion && versionHeads[0].trim().replace(/^# v?/, '') === String(titleVersion).replace(/^v/, '')) {
+    lines = lines.filter((l) => l !== versionHeads[0]);
+  }
+  for (const raw of lines) {
     const line = raw.trim();
     if (!line) { list = null; continue; }
     let el;
@@ -1799,7 +1805,7 @@ function showWhatsNewModal(opts) {
     : opts.version ? `What's new in v${opts.version}` : "What's new";
   const body = document.createElement('div');
   body.className = 'whatsnew-notes';
-  renderReleaseNotes(body, opts.notes || 'Bug fixes and improvements.');
+  renderReleaseNotes(body, opts.notes || 'Bug fixes and improvements.', opts.version);
   const actions = document.createElement('div');
   actions.className = 'modal-actions';
   box.append(title, body, actions);

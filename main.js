@@ -332,6 +332,7 @@ function normalizeReleaseNotes(raw) {
   if (typeof raw !== 'string') return '';
   let text = raw
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<li\b[^>]*>[\s\S]*?<\/li\s*>/gi, (li) => li.replace(/<br\s*\/?>\s*/gi, ' ')) // wrapped bullet text
     .replace(/<\/?(strong|b)\b[^>]*>/gi, '**')
     .replace(/<h[1-6]\b[^>]*>/gi, '\n## ')
     .replace(/<li\b[^>]*>/gi, '\n- ')
@@ -352,6 +353,14 @@ function normalizeReleaseNotes(raw) {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+  // Fold hard-wrapped continuation lines (<br>- or markdown-wrapped) into the bullet above them.
+  const folded = [];
+  for (const line of text.split('\n')) {
+    const prev = folded[folded.length - 1];
+    if (line && !/^(- |#)/.test(line) && prev && prev.startsWith('- ')) folded[folded.length - 1] = prev + ' ' + line;
+    else folded.push(line);
+  }
+  text = folded.join('\n');
   return text.length > 20000 ? text.slice(0, 20000).trimEnd() + '…' : text;
 }
 // <</normalizeReleaseNotes>>
