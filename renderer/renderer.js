@@ -364,6 +364,63 @@ function placeholderForScope(scope) {
   return `${label} — showing all items…`;
 }
 
+/** Case-insensitive substring match of the (already lowercased) query against an item's name OR its
+ * base type (description.baseType) — so "bracers" finds every unique built on that base. */
+function itemMatches(item, query) {
+  if (!query) return true;
+  const q = String(query).toLowerCase();
+  if (item.name && item.name.toLowerCase().includes(q)) return true;
+  const bt = item.description && item.description.baseType;
+  return typeof bt === 'string' && bt.toLowerCase().includes(q);
+}
+
+/** Number of non-null points in an item's 7-day trend array (0 when absent). */
+function trendPoints(item) {
+  return Array.isArray(item.trend) ? item.trend.filter((v) => typeof v === 'number').length : 0;
+}
+
+/** A row whose change % rests on under 3 days of history (new league) — gets a "new" badge. Rows with
+ * no trend array at all (older caches) are not flagged. */
+function isEarlyData(item) {
+  return Array.isArray(item.trend) && trendPoints(item) < 3;
+}
+
+/** Thinly listed: a stash row with <5 listings, or an exchange row with zero volume. No signal → false. */
+function isThinListing(item) {
+  if (typeof item.listings === 'number') return item.listings < 5;
+  if (typeof item.volume === 'number') return item.volume === 0;
+  return false;
+}
+
+/** Settings → "Hide thinly-listed items" (off by default). Only browse lists + movers honor it. */
+function hideThinEnabled() {
+  return localStorage.getItem('ninja_hide_thin') === '1';
+}
+
+/** "N thinly-listed hidden" footer node, or null when nothing was hidden. */
+function thinHiddenNote(n) {
+  if (!n) return null;
+  const div = document.createElement('div');
+  div.className = 'thin-hidden-note';
+  div.textContent = `${n} thinly-listed hidden`;
+  return div;
+}
+
+/** Tooltip text listing a row's value in the other common currencies (Divine/Exalted/Chaos), leaving
+ * out the unit formatDisplayValue actually shows. '' when there's nothing to add. */
+function altValuesText(item, rates) {
+  if (!rates || item.amount === null || item.amount === undefined || !item.unit) return '';
+  const shown = String(formatDisplayValue(item, rates) || '').trim().split(/\s+/).pop().toLowerCase();
+  const parts = [];
+  for (const unit of AUTO_UNIT_PRIORITY) {
+    if (unit.toLowerCase() === shown) continue;
+    const c = convertAmount(item.amount, item.unit, unit, rates);
+    if (c === null || !isFinite(c)) continue;
+    parts.push(`${trimNumber(c)} ${unit}`);
+  }
+  return parts.join('\n');
+}
+
 /** Flattens every item across every live category matching a super category's `match()` into
  * one [{item, category}] list, filtered by the same substring query renderResults already uses —
  * modeled directly on getFavoriteItems above, which does the same cross-category flattening. */
@@ -373,7 +430,7 @@ function getSuperCategoryItems(superCat, query) {
   for (const [category, entry] of categoryEntries(gameData)) {
     if (!superCat.match(category) || !entry || !Array.isArray(entry.items)) continue;
     for (const item of entry.items) {
-      if (!query || item.name.toLowerCase().includes(query)) result.push({ item, category });
+      if (!query || itemMatches(item, query)) result.push({ item, category });
     }
   }
   return result;
@@ -466,7 +523,7 @@ function resolveConsumables(mech, gameData, query) {
     const anyRowHasId = entry.items.some((it) => it && it.id != null);
     for (const item of entry.items) {
       if (hasIds && anyRowHasId && !spec.ids.includes(item.id)) continue;
-      if (query && !item.name.toLowerCase().includes(query)) continue;
+      if (query && !itemMatches(item, query)) continue;
       out.push({ item, category: spec.category });
     }
   }
@@ -486,7 +543,7 @@ function resolveSourceUniques(source, gameData, query) {
       for (const item of entry.items) {
         if (item.name === name) {
           any = true;
-          if (!query || item.name.toLowerCase().includes(query)) found.push({ item, category });
+          if (!query || itemMatches(item, query)) found.push({ item, category });
         }
       }
     }
@@ -859,7 +916,7 @@ function fuzzySearchAcrossCategories(categories, query) {
   }
   if (flat.length === 0) return [];
 
-  const fuse = new window.Fuse(flat, { keys: ['item.name'], threshold: 0.35, minMatchCharLength: 2 });
+  const fuse = new window.Fuse(flat, { keys: ['item.name', 'item.description.baseType'], threshold: 0.35, minMatchCharLength: 2 });
   return fuse.search(query, { limit: 20 }).map((r) => r.item);
 }
 
@@ -1063,6 +1120,12 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
   const displayValue = formatDisplayValue(item, rates);
   const changeClass = item.changePercent && (item.changePercent.startsWith('+') ? 'positive' : item.changePercent.startsWith('-') ? 'negative' : '');
   const sparkline = renderSparkline(item.trend);
+  const earlyPts = isEarlyData(item) ? trendPoints(item) : -1;
+  const earlyBadge = earlyPts >= 0
+    ? `<span class="item-new-badge" title="${escapeHtml(`Change based on ${earlyPts} day${earlyPts === 1 ? '' : 's'} of history — league is new.`)}">new</span>`
+    : '';
+  const thin = isThinListing(item);
+  const valueTitle = [altValuesText(item, rates), thin ? (liquidityOf(item) || {}).label : ''].filter(Boolean).join('\n');
   const isFavorite = favorites[currentGame].has(favoriteKey(category, item.name));
   const existingAlert = findAlert(currentGame, category, item.name);
   const hasAlert = !!existingAlert && existingAlert.enabled !== false;
@@ -1073,8 +1136,8 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
   row.innerHTML = `
     <span class="item-name">${displayName}</span>
     <span class="item-trend">${sparkline}</span>
-    <span class="item-price">${liquidityDotHtml(item, liquidityMax)}${displayValue ? `<span class="item-value">${escapeHtml(displayValue)}</span>` : ''}</span>
-    <span class="item-change-cell">${item.changePercent ? `<span class="item-change ${changeClass}">${escapeHtml(item.changePercent)}</span>` : ''}${isFavorite ? favoriteDelta(category, item) : ''}</span>
+    <span class="item-price">${liquidityDotHtml(item, liquidityMax)}${displayValue ? `<span class="item-value${thin ? ' thin' : ''}"${valueTitle ? ` title="${escapeHtml(valueTitle)}"` : ''}>${escapeHtml(displayValue)}</span>` : ''}</span>
+    <span class="item-change-cell">${item.changePercent ? `<span class="item-change ${changeClass}">${escapeHtml(item.changePercent)}</span>` : ''}${earlyBadge}${isFavorite ? favoriteDelta(category, item) : ''}</span>
     <span class="item-tag-cell">${tag ? `<span class="item-mechanic-tag">${escapeHtml(tag)}</span>` : ''}</span>
     <span class="item-actions">
       <button class="item-favorite ${isFavorite ? 'active' : ''}" title="Pin to favorites">${isFavorite ? '★' : '☆'}</button>
@@ -1082,7 +1145,7 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
       <button class="item-copy" title="Copy item name">⧉</button>
       <button class="item-trade" title="Open on the official trade site">⇄</button>
     </span>
-    ${item.description && item.description.baseType ? `<span class="item-basetype">${escapeHtml(item.description.baseType)}</span>` : ''}
+    ${item.description && item.description.baseType ? `<span class="item-basetype">${query ? highlightText(item.description.baseType, query) : escapeHtml(item.description.baseType)}</span>` : ''}
   `;
 
   row.addEventListener('click', () => openInPoeNinjaCategory(category, item.name));
@@ -2331,6 +2394,7 @@ function renderResults(query) {
       ? allCategories.filter(([cat]) => cat === categoryScope)
       : allCategories;
   let totalMatches = 0;
+  let thinHidden = 0; // rows dropped by the "Hide thinly-listed" toggle (browse lists only)
   let favMatchCount = 0; // favorites shown above Search All's merged list (don't count toward "no results")
 
   if (superCat) {
@@ -2349,7 +2413,13 @@ function renderResults(query) {
         for (const moverSection of buildMoverSections(gameData, rates)) resultsContainer.appendChild(moverSection);
       }
     }
-    const merged = sortByAmount(getSuperCategoryItems(superCat, query), globalSortMode, (pair) => normalizedAmount(pair.item, rates));
+    let mergedAll = getSuperCategoryItems(superCat, query);
+    if (!query && hideThinEnabled()) {
+      const kept = mergedAll.filter((p) => !isThinListing(p.item));
+      thinHidden += mergedAll.length - kept.length;
+      mergedAll = kept;
+    }
+    const merged = sortByAmount(mergedAll, globalSortMode, (pair) => normalizedAmount(pair.item, rates));
     totalMatches = merged.length;
     const limitKey = SUPER_SCOPE_PREFIX + superCat.key;
     const limit = categoryRenderLimit[limitKey] || RENDER_CAP;
@@ -2375,9 +2445,15 @@ function renderResults(query) {
       const items = entry && Array.isArray(entry.items) ? entry.items : [];
       if (items.length === 0) continue;
 
-      let matches = items.filter((item) => item.name.toLowerCase().includes(query));
+      let matches = items.filter((item) => itemMatches(item, query));
       if (matches.length === 0) continue;
 
+      if (!query && hideThinEnabled()) {
+        const kept = matches.filter((it) => !isThinListing(it));
+        thinHidden += matches.length - kept.length;
+        matches = kept;
+        if (matches.length === 0) continue;
+      }
       matches = sortByAmount(matches, globalSortMode, (it) => normalizedAmount(it, rates));
       totalMatches += matches.length;
 
@@ -2400,6 +2476,9 @@ function renderResults(query) {
       resultsContainer.appendChild(section);
     }
   }
+
+  const thinNote = thinHiddenNote(thinHidden);
+  if (thinNote) resultsContainer.appendChild(thinNote);
 
   if (totalMatches === 0 && favMatchCount === 0) {
     // Exact substring search found nothing — fall back to fuzzy matching (typo tolerance) rather
@@ -2495,6 +2574,7 @@ const RESETTABLE_SETTINGS = [
   },
   () => clearRecentSearches(),
   () => { localStorage.removeItem('ninja_density'); applyDensity(); },
+  () => { localStorage.removeItem('ninja_hide_thin'); },
   () => { localStorage.removeItem('ninja_columns'); applyColumns(); },
   () => { localStorage.removeItem('ninja_recent_bar_poe1'); localStorage.removeItem('ninja_recent_bar_poe2'); renderRecentSearchesBar(); },
   () => { refreshHistory = {}; localStorage.removeItem('ninja_refresh_history'); },
@@ -2688,6 +2768,20 @@ function renderSettings() {
   densityRow.innerHTML = `<span>Compact rows (denser list, base type in tooltip)</span>`;
   densityRow.appendChild(densityCheckbox);
   box.appendChild(densityRow);
+
+  // Hide thinly-listed items (browse lists + movers only; never typed searches/favorites/mechanics)
+  const thinRow = document.createElement('label');
+  thinRow.className = 'settings-row';
+  const thinCheckbox = document.createElement('input');
+  thinCheckbox.type = 'checkbox';
+  thinCheckbox.checked = hideThinEnabled();
+  thinCheckbox.addEventListener('change', () => {
+    if (thinCheckbox.checked) localStorage.setItem('ninja_hide_thin', '1');
+    else localStorage.removeItem('ninja_hide_thin');
+  });
+  thinRow.innerHTML = `<span>Hide thinly-listed items (browse lists &amp; movers)</span>`;
+  thinRow.appendChild(thinCheckbox);
+  box.appendChild(thinRow);
 
   // Column alignment: default left, opt-in to push data columns to the right
   const columnsRow = document.createElement('label');
@@ -2966,6 +3060,8 @@ const MOVERS_MIN_BASE = 1; // value floor in base currency — cheap items swing
 /** Biggest 7-day gainers/losers across every cached category, floored to skip cheap-item noise.
  * Uses the numeric `changeValue` (poe.ninja's 7-day sparkline totalChange) added in normalizeRow. */
 function getMovers(gameData, rates) {
+  const hideThin = hideThinEnabled();
+  let thinHidden = 0;
   const base = currentGame === 'poe2' ? 'Exalted' : 'Chaos';
   const flat = [];
   for (const [category, entry] of categoryEntries(gameData)) {
@@ -2976,11 +3072,13 @@ function getMovers(gameData, rates) {
         const inBase = convertAmount(item.amount, item.unit, base, rates);
         if (inBase === null || inBase < MOVERS_MIN_BASE) continue; // floor out cheap ±300% noise
       } // rates unknown: skip the floor rather than dropping every row
+      if (hideThin && isThinListing(item)) { thinHidden++; continue; }
       flat.push({ item, category, change: item.changeValue });
     }
   }
   flat.sort((a, b) => b.change - a.change);
   return {
+    thinHidden,
     gainers: flat.filter((x) => x.change > 0).slice(0, MOVERS_LIMIT),
     losers: flat.filter((x) => x.change < 0).slice(-MOVERS_LIMIT).reverse(),
   };
@@ -2991,6 +3089,7 @@ function getMovers(gameData, rates) {
 function buildMoverSections(gameData, rates) {
   const movers = getMovers(gameData, rates);
   const nodes = [];
+  const moverNote = thinHiddenNote(movers.thinHidden);
   for (const [key, title, list] of [
     ['__gainers', '▲ Top Gainers (7d)', movers.gainers],
     ['__losers', '▼ Top Losers (7d)', movers.losers],
@@ -3001,6 +3100,7 @@ function buildMoverSections(gameData, rates) {
       list.forEach(({ item, category }) => itemsDiv.appendChild(buildItemRow(item, category, '', rates, '', liqMax)));
     }));
   }
+  if (moverNote && nodes.length > 0) nodes.push(moverNote);
   return nodes;
 }
 
@@ -3080,7 +3180,7 @@ function buildFavoritesSection(query, onShowMore) {
   const rates = effectiveRates(gameData);
   const q = (query || '').toLowerCase();
   const favoriteItems = getFavoriteItems(currentGame).filter((f) =>
-    !q || (f.missing ? f.name : f.item.name).toLowerCase().includes(q));
+    !q || (f.missing ? f.name.toLowerCase().includes(q) : itemMatches(f.item, q)));
   if (favoriteItems.length === 0) return null;
   const limit = categoryRenderLimit['__favorites'] || RENDER_CAP;
   const section = buildCollapsibleSection('__favorites', '★ Favorites', favoriteItems.length, '', (itemsDiv) => {
