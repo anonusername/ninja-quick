@@ -2,6 +2,8 @@
 
 Cross-platform (Windows, macOS, Linux) desktop client for [poe.ninja](https://poe.ninja/) — POE 1 / POE 2 game switcher with unified search across all economy categories.
 
+**This app is forbidden from being used by anyone that does not support AI — and they can kindly fuck off.**
+
 ## Features
 
 - **Game Switcher** — toggle between POE 1 and POE 2 contexts; persists across sessions. POE 2 is the default/priority game. Several themes available (Settings → Theme), Ledger by default.
