@@ -31,6 +31,7 @@ Cross-platform (Windows, macOS, Linux) desktop client for [poe.ninja](https://po
 - **Auto-update** — packaged builds check GitHub Releases for updates at startup and every 4 hours after (Windows/Linux; see [Signing](#signing--macos-auto-update) for macOS)
 
 Screenshots of every feature and theme are in [docs/screenshots/](docs/screenshots/).
+The full feature list is in [docs/FEATURES.md](docs/FEATURES.md), and every bug fix is in [docs/FIXES.md](docs/FIXES.md).
 
 ## Download
 
