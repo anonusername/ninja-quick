@@ -43,7 +43,7 @@ function toPrimaryEquivalent({ amount, unit }, { primary, rates }) {
  * is a valid, expected outcome, not a failure.
  */
 async function topExpensiveItemsForLeague(game, league) {
-  const rates = await api.getExchangeRates(game, league.displayName);
+  const rates = (await api.getExchangeRates(game, league.displayName)) || { primary: 'Chaos', rates: {} }; // null = unknown
   await sleep(POLITE_DELAY_MS);
 
   const ranked = [];
