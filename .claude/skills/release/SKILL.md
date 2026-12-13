@@ -24,8 +24,15 @@ earlier history).
    - `node -e "console.log(require('./package.json').version)"` — current version.
    - `git tag -l "vX.Y.Z"` — confirm the target tag is free.
 2. **Bump** `version` in `package.json` to the target.
-3. **CHANGELOG.md** — prepend a new `## X.Y.Z — YYYY-MM-DD` section (today's date) summarizing the
-   user-facing changes since the last release. Keep the existing entries untouched (historical record).
+3. **CHANGELOG.md** — rename the `## Unreleased` section (or prepend one) to exactly
+   `## X.Y.Z — YYYY-MM-DD` (today's date) summarizing the user-facing changes since the last release.
+   This exact heading matters: CI's `scripts/extract-release-notes.js --strict` fails the release
+   without it, and the section becomes the GitHub release body and the in-app "What's new" text —
+   so every claim in it must match the code. Keep older entries untouched. Check locally:
+   `node scripts/extract-release-notes.js --strict`.
+   **Also update the other version-labelled docs:** `docs/FIXES.md` (`## Unreleased …` heading →
+   `## X.Y.Z — YYYY-MM-DD`) and `docs/FEATURES.md`'s intro ("The current build is …"). Grep for
+   leftovers: `grep -n "Unreleased\|unreleased\|next release" CHANGELOG.md docs/*.md README.md`.
 4. **Commit** everything:
    ```
    git add -A
@@ -48,7 +55,12 @@ earlier history).
    - `gh run view <id> --json status,conclusion` → `completed / success`.
    - `gh api repos/anonusername/ninja-quick/releases/latest -q '.tag_name'` → `vX.Y.Z`, `draft=false`.
    - `gh release download vX.Y.Z -p latest.yml -O - | head -1` → `version: X.Y.Z` (the Windows
-     auto-update manifest).
+     auto-update manifest), and it must **not** contain `releaseNotes` (that would suppress
+     electron-updater's multi-version notes).
+   - `gh release view vX.Y.Z --json body -q .body | head` → the CHANGELOG section (set by the
+     `release-notes` CI job). If a note needs correcting after release, fix CHANGELOG, re-run
+     `node scripts/extract-release-notes.js --version=X.Y.Z`, then
+     `gh release edit vX.Y.Z --notes-file dist-notes/release-notes.md` — no new release needed.
 9. **Report** to the user: run result, that the release is marked Latest with all installers, and that
    their running client picks up the update on its next check (restart it — fully quit from the tray —
    to trigger immediately; auto-update never downgrades, and macOS stays manual until signed).

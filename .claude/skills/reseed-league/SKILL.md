@@ -18,10 +18,13 @@ read live category data, so running them against an empty league **wipes the com
 
 - **Safe at launch:** step 1 (`generate-categories`, which picks up the new league's category slugs)
   and step 4 (the mechanic-drops seed, which comes from the wikis).
-- **Wait until prices exist:** step 3 (`discover-currency-descriptions.js` writes a near-empty
-  `data/item-descriptions.json`; one run went from 14,504 lines to 3) and step 2 (`discover-api.js`
-  rewrites `docs/api-endpoints.md` with endpoint noise only and drops the hand-written "Quirks"
-  section). If either has already run, `git checkout` the file rather than committing it.
+- **Wait until prices exist:** step 2 (`discover-api.js` rewrites `docs/api-endpoints.md` with
+  endpoint noise only and drops the hand-written "Quirks" section — `git checkout` it if it ran) and
+  step 3. Step 3 (`discover-currency-descriptions.js`) **merges** into `data/item-descriptions.json`
+  since 1.1.9 (existing entries kept, scraped ones added/overwritten; a run with no results leaves the
+  file untouched), so it no longer wipes the file — but against an empty league it adds nothing, so
+  it's wasted traffic. Point it at a populated league with `DESCR_LEAGUE_POE1=<slug>` /
+  `DESCR_LEAGUE_POE2=<slug>`, or limit it with `DESCR_GAMES=poe2` / `DESCR_ONLY_CATEGORY=<slug>`.
 - The mechanic-drops **coverage check** and the Mechanic Rewards ranking show "—" everywhere until
   prices exist. A green `npm test` doesn't cover them during launch week.
 
