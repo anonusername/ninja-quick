@@ -22,7 +22,7 @@
  * HAND-VERIFIED result: the consumable→category mapping and the pinnacle/mechanic-boss/encounter
  * classification are curated by a human against this candidate — the raw scrape is never shipped
  * as-is (POE1 also needs `(variant)`-suffix stripping + de-dup + `ids` subsets for shared exchange
- * categories; see AGENTS.md "POE1 specifics"). GGG adds mechanics/uniques every league, so re-run this
+ * categories; see docs/agents/mechanic-rewards.md "POE1 specifics"). GGG adds mechanics/uniques every league, so re-run this
  * and re-verify at each new league (same maintenance cadence as lib/categories.js).
  *
  * Run: npx electron scripts/discover-mechanic-drops.js   (unset ELECTRON_RUN_AS_NODE first)

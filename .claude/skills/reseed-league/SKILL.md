@@ -28,7 +28,7 @@ read live category data, so running them against an empty league **wipes the com
 - The mechanic-drops **coverage check** and the Mechanic Rewards ranking show "—" everywhere until
   prices exist. A green `npm test` doesn't cover them during launch week.
 
-The app copes with the empty window by itself (see AGENTS.md, "League start: the empty-economy
+The app copes with the empty window by itself (see docs/agents/data.md, "League start: the empty-economy
 window"), so the work at launch is only the safe reseeds.
 
 ## Order of operations
@@ -55,8 +55,8 @@ Run from the repo root, each with `unset ELECTRON_RUN_AS_NODE &&` prefixed:
    categories, classify `kind` (pinnacle-boss / mechanic-boss / encounter), drop world-drop/ambiguous
    entries, and for POE1 strip `(variant)` suffixes + de-dup + use `ids` subsets for shared exchange
    categories. For POE2, cross-check the mechanic list against the `precursor-tablets` category (the
-   app's `detectTabletMechanics` will flag a tablet with no matching mechanic). See AGENTS.md
-   "Mechanic Rewards" ("POE1 specifics").
+   app's `detectTabletMechanics` will flag a tablet with no matching mechanic). See
+   docs/agents/mechanic-rewards.md ("POE1 specifics").
 
 ## Verify
 

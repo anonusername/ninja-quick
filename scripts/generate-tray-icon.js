@@ -2,7 +2,7 @@
  * OBSOLETE — do not run. `assets/tray-icon.png` is now a resized derivative of the real app icon
  * (`assets/ninja-quick-icon.png`); this script hand-builds the old plain-amber-square placeholder
  * it replaced and would silently overwrite the real tray icon if run again. Kept only for history;
- * to regenerate the tray icon, resize the real master icon instead (see AGENTS.md's "App icon &
+ * to regenerate the tray icon, resize the real master icon instead (see docs/agents/release.md's "App icon &
  * system tray" section).
  *
  * (Original doc, for reference: one-time asset generator that wrote a small 32x32 tray icon PNG by
