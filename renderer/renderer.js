@@ -3958,7 +3958,7 @@ let refreshTimer = null;
 let refreshCountdownTimer = null;
 let nextRefreshAt = 0;
 
-/** "Next full refresh in 2h37m (3h)": time left until the next background refresh, then the interval. */
+/** "Next full refresh in 2h37m12s (3h)": time left until the next background refresh, then the interval. */
 function updateRefreshCountdown() {
   const remainingMs = Math.max(0, nextRefreshAt - Date.now());
   nextRefreshEl.textContent =
@@ -3983,6 +3983,8 @@ function lastFullRefreshAt() {
 function showRefreshCountdownPreview() {
   nextRefreshAt = lastFullRefreshAt() + refreshIntervalMs;
   updateRefreshCountdown();
+  clearInterval(refreshCountdownTimer);
+  refreshCountdownTimer = setInterval(updateRefreshCountdown, 1000);
 }
 
 /**
@@ -3997,7 +3999,7 @@ function startRefreshTimer() {
 
   nextRefreshAt = lastFullRefreshAt() + refreshIntervalMs;
   updateRefreshCountdown();
-  refreshCountdownTimer = setInterval(updateRefreshCountdown, 15 * 1000);
+  refreshCountdownTimer = setInterval(updateRefreshCountdown, 1000);
 
   refreshTimer = setTimeout(() => {
     refreshTimer = setInterval(runBackgroundRefresh, refreshIntervalMs);
@@ -4210,13 +4212,16 @@ function formatDuration(ms) {
   return `${mins}m`;
 }
 
-/** Countdown label: "2h37m", "2h", "37m". Rounds up to the minute so it never shows 0m early. */
+/** Live countdown label: "2h07m05s", "37m05s", "5s". Rounds up to the second so it never shows 0s early. */
 function formatCountdown(ms) {
-  const totalMins = Math.ceil(ms / (1000 * 60));
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  if (hours >= 1) return mins ? `${hours}h${mins}m` : `${hours}h`;
-  return `${mins}m`;
+  const totalSecs = Math.ceil(ms / 1000);
+  const hours = Math.floor(totalSecs / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
+  const secs = totalSecs % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (hours >= 1) return `${hours}h${pad(mins)}m${pad(secs)}s`;
+  if (mins >= 1) return `${mins}m${pad(secs)}s`;
+  return `${secs}s`;
 }
 
 /** "updated Xm ago" / "updated just now" label for a category's fetchedAt timestamp. */
