@@ -5,7 +5,7 @@ full history is in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
-## Unreleased (next release, 1.1.9)
+## 1.1.9 — 2026-12-12
 
 - **Sort by price was wrong across currencies.** Sorting compared raw numbers and ignored the unit, so
   "2706 Exalted" (about 48 Divine) ranked above "200 Divine". Prices are now converted with the league's

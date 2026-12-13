@@ -1,7 +1,7 @@
 # ninja-quick — Features
 
-What the app does today. The current build is **1.1.8, with unreleased 1.1.9 changes on `the_path`**. Items marked
-*(1.1.9)* ship with the next release. For bug fixes, see [FIXES.md](FIXES.md). For the version-by-version
+What the app does today. The current build is **1.1.9**. Items marked
+*(1.1.9)* are new in that release. For bug fixes, see [FIXES.md](FIXES.md). For the version-by-version
 history, see [CHANGELOG.md](../CHANGELOG.md).
 
 ---
