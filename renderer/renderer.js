@@ -3952,14 +3952,27 @@ btnRefresh.addEventListener('click', () => {
 // ── Background Refresh Timer ────────────────
 
 let refreshTimer = null;
+let refreshCountdownTimer = null;
+let nextRefreshAt = 0;
+
+/** "Next full refresh in 2h37m (3h)": time left until the next background refresh, then the interval. */
+function updateRefreshCountdown() {
+  const remainingMs = Math.max(0, nextRefreshAt - Date.now());
+  nextRefreshEl.textContent =
+    `Next full refresh in ${formatCountdown(remainingMs)} (${formatDuration(refreshIntervalMs)})`;
+}
 
 function startRefreshTimer() {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (refreshCountdownTimer) clearInterval(refreshCountdownTimer);
 
-  const intervalDisplay = formatDuration(refreshIntervalMs);
-  nextRefreshEl.textContent = `Next full refresh in ${intervalDisplay}`;
+  nextRefreshAt = Date.now() + refreshIntervalMs;
+  updateRefreshCountdown();
+  refreshCountdownTimer = setInterval(updateRefreshCountdown, 15 * 1000);
 
   refreshTimer = setInterval(async () => {
+    nextRefreshAt = Date.now() + refreshIntervalMs;
+    updateRefreshCountdown();
     console.log('Background refresh triggered');
     // Only the game+leagues the user has marked active — a POE2-only player should never trigger
     // a POE1 fetch. POE2-first ordering preserved by sorting, matching the app-wide priority.
@@ -4159,6 +4172,15 @@ function formatDuration(ms) {
   const hours = Math.floor(ms / (1000 * 60 * 60));
   if (hours >= 1) return `${hours}h`;
   const mins = Math.floor(ms / (1000 * 60));
+  return `${mins}m`;
+}
+
+/** Countdown label: "2h37m", "2h", "37m". Rounds up to the minute so it never shows 0m early. */
+function formatCountdown(ms) {
+  const totalMins = Math.ceil(ms / (1000 * 60));
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours >= 1) return mins ? `${hours}h${mins}m` : `${hours}h`;
   return `${mins}m`;
 }
 
