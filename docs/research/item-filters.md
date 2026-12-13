@@ -212,6 +212,7 @@ Sources: <https://www.pathofexile.com/developer/docs>, `/docs/authorization` and
 | **RePoE fork, PoE2:** <https://repoe-fork.github.io/poe2/> (repo `repoe-fork/poe2`, `version.txt`) | the same for PoE2 | same | same | auto-export per build ("Export 1.0.0.2.8", same day) | [community] |
 | **NeverSink-Filter** (PoE1) <https://github.com/NeverSinkDev/NeverSink-Filter> | 7 strictness filters with `$type->… $tier->…` markers | raw `.filter` | **MIT** | 4–6 h before league start, then every few weeks (8.21.0a 11-13, 8.21.1 11-19, 8.21.2 11-30) | [community] |
 | **NeverSink-Filter-for-PoE2** <https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2> | the same for PoE2 (v1.0.0a, 2026-12-11) | raw `.filter` | **MIT** | the same; economy pass +7–14 days after start | [community] |
+| **FilterBlade-Public-Assets** <https://github.com/NeverSinkDev/FilterBlade-Public-Assets> (`FbPoe1Configs/`, `FbPoe2Configs/`) | `BaseTypes.csv`: **the curated valid-name list FilterBlade itself uses**. Columns: `Class, BaseType, DropLevel, Rarity, Height, Width, …, SubGroup, Game:*` stats/implicits. Also `Mods.csv`, the `.options` customizer files and `bonusItemInfo.json` | raw files on GitHub, no auth | **MIT** ("You can use this data however you wish", credit requested) | auto-synced from FilterBlade's private repo (PoE2 CSV last synced 2026-12-12 "more bases"; PoE1 2026-11-19 "new orbs") | [community, tested] |
 | **pathofexile-dat / poe-dat-viewer** <https://github.com/SnosMe/poe-dat-viewer> | `BaseItemTypes` / `ItemClasses` read directly from GGG's patch CDN | npm CLI | no licence file | available the moment a patch ships | [community] |
 | **dat-schema** <https://github.com/poe-tool-dev/dat-schema> | column schema for .dat tables | GraphQL SDL | MIT | follows patches | [community] |
 | **latest-patch-version** <https://github.com/poe-tool-dev/latest-patch-version> | `latest.txt`, the current PoE1 client version | raw text | has LICENSE | automatic | [community] |
@@ -225,6 +226,11 @@ Sources: <https://www.pathofexile.com/developer/docs>, `/docs/authorization` and
 - **Caveat for PoE2:** RePoE's PoE2 export still contains about 270+ PoE1 leftover bases marked "released"
   (Heist, Incubators, Claws, Pantheon, and so on). An export alone is **not** a valid PoE2 name list.
   Intersect it with NeverSink's names or with poe.ninja rows.
+- **FilterBlade's `BaseTypes.csv` solves that.**
+  - PoE2: 1,733 bases in 51 classes, **no PoE1 leftover classes**, and every `BaseType ==` name in NeverSink PoE2
+    1.0.0a is present. 1,031 of 1,075 cached poe.ninja PoE2 rows match by name or base.
+  - PoE1: 3,278 bases in 67 classes, with every NeverSink 8.21.2 exact name present.
+  - Of the sources found, it's the closest to a ready-made, per-patch, filter-valid name list.
 
 **Detecting a new league or patch:**
 1. Leagues:
@@ -289,6 +295,20 @@ The check intersected the cached poe.ninja rows with RePoE base names and the cu
 
 ## 7. Prior art: economy-tiered filters
 
+**Where FilterBlade points for documentation** (checked 2026-12-12):
+- filterblade.xyz links no syntax reference and does not link GGG's `/item-filter/about`.
+- Its help links are the FAQ (<https://www.filterblade.xyz/FAQ>, JS-rendered, little readable content), Discord
+  (<https://discord.gg/zFEx92a>), a YouTube video on modules, and the GitHub repo
+  **FilterBlade-Public-Assets**.
+- That repo documents FilterBlade's *own* formats, not GGG's:
+  - `README_OptionFile.md`: the `.options` customizer language. `QuickUI(...)` binds UI controls to filter
+    blocks by NeverSink's `$type->X $tier->Y` tags.
+  - `README.md`: the `bonusItemInfo.json` format.
+- The option-file docs also confirm how NeverSink's filters are built:
+  - **full tier lists must match every base**, so unmatched items fall through to a pink "error" rule;
+  - rules are identified by `type;tier`.
+
+
 - **NeverSink + FilterBlade:**
   - PoE1 economy tiers (uniques, currency, div cards, fragments, …) come from **poe.ninja** and refresh
     every **~4 h** (the FAQ also says 6 h; it's JS-rendered and wasn't read directly) [community].
@@ -334,7 +354,7 @@ The check intersected the cached poe.ninja rows with RePoE base names and the cu
 7. Is the `/item-filter/about` condition list complete for each game, and which conditions are PoE1-only?
 8. Encoding (UTF-8 with or without a BOM) for names like `Maelström Staff`, and current size or line limits.
 9. Does PoE1 3.30's new "Item Tier" map to `UnidentifiedItemTier`?
-10. The exact valid PoE2 BaseType list per class, net of RePoE's PoE1 leftovers.
+10. ~~The exact valid PoE2 BaseType list per class.~~ Largely answered by FilterBlade's `BaseTypes.csv` (§5). Still open: is it complete for non-tiered bases, and how quickly is it synced after a patch?
 11. What FilterBlade uses for PoE2 prices, and its thresholds.
 12. Which raw poe.ninja variant fields (links, Foulborn, corrupted, gem level and quality) would PoE1 unique
     and gem tiering need? See `docs/api-endpoints.md` before touching `normalizeRow`.
