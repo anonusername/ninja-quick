@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, Tray, Menu, globalShortcut, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const ninjaApi = require('./lib/ninja-api');
 const { getCategories } = require('./lib/categories');
 const { getMechanicMap } = require('./lib/mechanic-drops');
@@ -49,7 +50,11 @@ function ensureCacheDir() {
   if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
 }
 
+const VALID_GAMES = new Set(['poe1', 'poe2']);
+const isValidGame = (g) => typeof g === 'string' && VALID_GAMES.has(g);
+
 function cacheFilePath(game, leagueSlug) {
+  if (!isValidGame(game)) throw new Error(`Invalid game: ${String(game)}`);
   const safeLeague = String(leagueSlug).replace(/[^a-z0-9_-]/gi, '_');
   return path.join(CACHE_DIR, `${game}_${safeLeague}_economy.json`);
 }
@@ -184,6 +189,9 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'renderer/index.html'));
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (url !== pathToFileURL(path.join(__dirname, 'renderer/index.html')).href) e.preventDefault();
+  });
 
   // Gated on !app.isPackaged (not just the --dev flag) so a stray argv flag can't open DevTools
   // in a shipped build.
@@ -553,6 +561,9 @@ function createDebugWindow() {
   debugWindow.setMenuBarVisibility(false);
   debugWindow.loadFile(path.join(__dirname, 'renderer/debug.html'));
   debugWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  debugWindow.webContents.on('will-navigate', (e, url) => {
+    if (url !== pathToFileURL(path.join(__dirname, 'renderer/debug.html')).href) e.preventDefault();
+  });
 
   // Requests can be captured before the page is ready to receive them — replay the buffer once it
   // has loaded, then stream live (pushDebugEvent gates live sends on debugReady).
@@ -626,15 +637,16 @@ ipcMain.handle('get-app-info', () => ({
 }));
 
 ipcMain.handle('get-cached-data', (_event, gameKey, leagueSlug) => {
-  if (!leagueSlug) return {};
+  if (!isValidGame(gameKey) || !leagueSlug) return {};
   return readCache(gameKey, leagueSlug);
 });
 
 // Static, committed mechanic->drops map for the Mechanic Rewards view (see lib/mechanic-drops.js).
 // No network cost — the renderer ranks/joins it against already-cached economy data itself.
-ipcMain.handle('get-mechanic-map', (_event, gameKey) => getMechanicMap(gameKey));
+ipcMain.handle('get-mechanic-map', (_event, gameKey) => (isValidGame(gameKey) ? getMechanicMap(gameKey) : null));
 
 ipcMain.handle('get-leagues', async (_event, gameKey) => {
+  if (!isValidGame(gameKey)) return [];
   try {
     return await loadLeagues(gameKey);
   } catch (err) {
@@ -644,7 +656,7 @@ ipcMain.handle('get-leagues', async (_event, gameKey) => {
 });
 
 ipcMain.handle('get-live-categories', async (_event, gameKey, leagueSlug) => {
-  if (!leagueSlug) return { categories: [], discoveredAt: null, isFallback: true };
+  if (!isValidGame(gameKey) || !leagueSlug) return { categories: [], discoveredAt: null, isFallback: true };
   try {
     return await getLiveCategories(gameKey, leagueSlug);
   } catch (err) {
@@ -660,6 +672,7 @@ ipcMain.handle('get-live-categories', async (_event, gameKey, leagueSlug) => {
 const fetchLocks = {};
 
 ipcMain.handle('start-fetch', (_event, gameKey, leagueSlug, priority) => {
+  if (!isValidGame(gameKey)) return Promise.resolve({ error: 'Invalid game' });
   if (!leagueSlug) return Promise.resolve({ error: 'No league set' });
   const lockKey = `${gameKey}:${leagueSlug}`;
   if (fetchLocks[lockKey]) return fetchLocks[lockKey];
@@ -672,6 +685,7 @@ ipcMain.handle('start-fetch', (_event, gameKey, leagueSlug, priority) => {
 });
 
 ipcMain.handle('fetch-category', async (_event, gameKey, leagueSlug, cat) => {
+  if (!isValidGame(gameKey)) return { error: 'Invalid game' };
   try {
     const league = resolveDisplayName(gameKey, leagueSlug);
     const items = await ninjaApi.fetchCategory(gameKey, league, cat);

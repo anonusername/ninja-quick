@@ -1290,7 +1290,7 @@ function buildCollapsibleSection(collapseKey, title, count, extraHeaderHtml, pop
   header.className = 'category-header';
   header.innerHTML = `
     <span class="category-chevron">▼</span>
-    <span class="category-name">${title}</span>
+    <span class="category-name">${escapeHtml(title)}</span>
     ${extraHeaderHtml || ''}
     <span class="category-count">${count}</span>
   `;
@@ -2646,7 +2646,7 @@ function renderMechanicsView(query) {
     const topLabel = waiting ? 'waiting for poe.ninja' : top ? `${escapeHtml(top.item.name)} · ${escapeHtml(formatDisplayValue(top.item, rates))}` : 'no priced drop yet';
     const section = buildCollapsibleSection(
       `__mech_${key}`,
-      escapeHtml(mech.label || key),
+      mech.label || key, // escaped inside buildCollapsibleSection
       // "drop groups" = consumable categories + boss/encounter sources, so a consumables-only
       // mechanic (Essence) doesn't misleadingly badge as 0.
       (mech.consumables ? mech.consumables.length : 0) + (mech.sources ? mech.sources.length : 0),
