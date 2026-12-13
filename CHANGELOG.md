@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Security hardening** — category names scraped from poe.ninja are escaped before display, scraped
+  category and league names are validated, the app's windows get a strict Content-Security-Policy and
+  refuse to navigate away from the app, and the main process only accepts the two known game keys.
+
 ## 1.1.9 — 2026-12-12
 
 - **Sort by price uses real value** — items priced in different currencies (e.g. Exalted unique armours vs.

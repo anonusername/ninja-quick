@@ -5,6 +5,13 @@ full history is in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
+## Unreleased (next release)
+
+- **Security hardening.** A category name scraped from poe.ninja could, in theory, inject markup into
+  the results header; it is now escaped. Scraped category/league names are validated, both windows
+  have a strict Content-Security-Policy and block navigation away from the app, and the main process
+  rejects unknown game keys before building cache file paths.
+
 ## 1.1.9 — 2026-12-12
 
 - **Sort by price was wrong across currencies.** Sorting compared raw numbers and ignored the unit, so
