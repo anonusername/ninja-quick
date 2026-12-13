@@ -1775,7 +1775,10 @@ async function selectSidebarCategory(slug) {
   detectLeagues()
     .then(() => refreshFavoriteCategories(currentGame)) // once at app start (explicit entry point)
     .then(() => primeActiveLeagues())
-    .catch(err => console.error('detectLeagues error:', err));
+    .catch(err => console.error('detectLeagues error:', err))
+    // Armed only now, so a refresh that came due while the app was closed (fires immediately) runs
+    // against the detected leagues and after the empty-cache priming, not racing them.
+    .finally(() => startRefreshTimer());
 
   window.ninjaApi.onFetchProgress(async (data) => {
     try {
@@ -1827,7 +1830,7 @@ async function selectSidebarCategory(slug) {
   });
 
   updateStatus();
-  startRefreshTimer();
+  showRefreshCountdownPreview(); // the timer itself is armed once league detection settles (above)
   searchInput.focus();
 
   if (window.ninjaApi.onUpdateDownloaded) {
@@ -3962,50 +3965,82 @@ function updateRefreshCountdown() {
     `Next full refresh in ${formatCountdown(remainingMs)} (${formatDuration(refreshIntervalMs)})`;
 }
 
-function startRefreshTimer() {
-  if (refreshTimer) clearInterval(refreshTimer);
-  if (refreshCountdownTimer) clearInterval(refreshCountdownTimer);
+// When the last background refresh started, persisted so the schedule survives an app restart: a
+// refresh that came due while the app was closed runs right after startup instead of a full interval
+// later. A missing/invalid stamp (first launch after this was added) counts as "just refreshed" so an
+// upgrade or fresh install doesn't add a full fetch on top of startup's own empty-cache priming.
+const LAST_REFRESH_KEY = 'ninja_last_full_refresh';
 
-  nextRefreshAt = Date.now() + refreshIntervalMs;
+function lastFullRefreshAt() {
+  const now = Date.now();
+  const stored = Number(localStorage.getItem(LAST_REFRESH_KEY));
+  if (Number.isFinite(stored) && stored > 0 && stored <= now) return stored;
+  localStorage.setItem(LAST_REFRESH_KEY, String(now));
+  return now;
+}
+
+/** Show the countdown label before the timer is armed (startup waits for league detection first). */
+function showRefreshCountdownPreview() {
+  nextRefreshAt = lastFullRefreshAt() + refreshIntervalMs;
+  updateRefreshCountdown();
+}
+
+/**
+ * (Re)arm the background refresh. The first run fires when the interval since the LAST refresh
+ * (persisted across restarts) runs out, immediately if that's already past; later runs repeat every
+ * interval. Called at startup (after league detection) and whenever the interval setting changes.
+ */
+function startRefreshTimer() {
+  clearTimeout(refreshTimer);
+  clearInterval(refreshTimer);
+  clearInterval(refreshCountdownTimer);
+
+  nextRefreshAt = lastFullRefreshAt() + refreshIntervalMs;
   updateRefreshCountdown();
   refreshCountdownTimer = setInterval(updateRefreshCountdown, 15 * 1000);
 
-  refreshTimer = setInterval(async () => {
-    nextRefreshAt = Date.now() + refreshIntervalMs;
-    updateRefreshCountdown();
-    console.log('Background refresh triggered');
-    // Only the game+leagues the user has marked active — a POE2-only player should never trigger
-    // a POE1 fetch. POE2-first ordering preserved by sorting, matching the app-wide priority.
-    const targets = [...activeLeagues].sort((a, b) => (a.game === 'poe2' ? 0 : 1) - (b.game === 'poe2' ? 0 : 1));
-    const games = [...new Set(targets.map((t) => t.game))];
+  refreshTimer = setTimeout(() => {
+    refreshTimer = setInterval(runBackgroundRefresh, refreshIntervalMs);
+    runBackgroundRefresh();
+  }, Math.max(0, nextRefreshAt - Date.now()));
+}
 
-    for (const game of games) {
-      fetching[game] = true;
-      if (currentGame === game) resultsContainer.setAttribute('aria-busy', 'true');
-    }
-    try {
-      for (const { game, leagueSlug } of targets) {
-        await window.ninjaApi.startFetch(game, leagueSlug, favoriteCategorySlugs(game));
-      }
-    } catch (err) {
-      // Don't let a rejected startFetch (e.g. a main-process error) skip the cache reload below —
-      // whatever categories DID complete before the failure should still show up. Existing cached
-      // data (this is a refresh, not the initial fetch) means it's not a hard failure for the
-      // user — surface it, but updateStatus() only turns it into "Failed to load" status text
-      // when there's no cached data at all, so a stale-but-valid cache stays the primary message.
-      console.error('Background refresh failed:', err);
-      for (const game of games) showError(`Background refresh failed — ${err.message}`, game);
-    } finally {
-      for (const game of games) fetching[game] = false;
-    }
+async function runBackgroundRefresh() {
+  localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
+  nextRefreshAt = Date.now() + refreshIntervalMs;
+  updateRefreshCountdown();
+  console.log('Background refresh triggered');
+  // Only the game+leagues the user has marked active — a POE2-only player should never trigger
+  // a POE1 fetch. POE2-first ordering preserved by sorting, matching the app-wide priority.
+  const targets = [...activeLeagues].sort((a, b) => (a.game === 'poe2' ? 0 : 1) - (b.game === 'poe2' ? 0 : 1));
+  const games = [...new Set(targets.map((t) => t.game))];
 
-    try {
-      for (const game of games) await reloadCache(game);
-      updateStatus();
-    } catch (err) {
-      console.error('Background refresh cache reload failed:', err);
+  for (const game of games) {
+    fetching[game] = true;
+    if (currentGame === game) resultsContainer.setAttribute('aria-busy', 'true');
+  }
+  try {
+    for (const { game, leagueSlug } of targets) {
+      await window.ninjaApi.startFetch(game, leagueSlug, favoriteCategorySlugs(game));
     }
-  }, refreshIntervalMs);
+  } catch (err) {
+    // Don't let a rejected startFetch (e.g. a main-process error) skip the cache reload below —
+    // whatever categories DID complete before the failure should still show up. Existing cached
+    // data (this is a refresh, not the initial fetch) means it's not a hard failure for the
+    // user — surface it, but updateStatus() only turns it into "Failed to load" status text
+    // when there's no cached data at all, so a stale-but-valid cache stays the primary message.
+    console.error('Background refresh failed:', err);
+    for (const game of games) showError(`Background refresh failed — ${err.message}`, game);
+  } finally {
+    for (const game of games) fetching[game] = false;
+  }
+
+  try {
+    for (const game of games) await reloadCache(game);
+    updateStatus();
+  } catch (err) {
+    console.error('Background refresh cache reload failed:', err);
+  }
 }
 
 /**

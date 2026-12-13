@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Refresh countdown** — the status bar counts down to the next background refresh ("Next full refresh
+  in 2h37m (3h)": time left, then the interval).
+- **Catch-up refresh on launch** — the app remembers when it last refreshed; if the app was closed for
+  longer than the refresh interval, it refreshes right after startup instead of waiting a full interval.
 - **Security hardening** — category names scraped from poe.ninja are escaped before display, scraped
   category and league names are validated, the app's windows get a strict Content-Security-Policy and
   refuse to navigate away from the app, and the main process only accepts the two known game keys.
