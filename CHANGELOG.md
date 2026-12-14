@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.10 — 2026-12-14
 
 - **Item variants told apart** — rows that share a name now carry a small tag (Precursor Tablet
   Normal/Magic/Rare, gem "21/23c", 5L/6L, map tier, Foulborn mods), search matches the tag, and

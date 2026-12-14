@@ -5,7 +5,7 @@ full history is in [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
-## Unreleased (next release)
+## 1.1.10 — 2026-12-14
 
 - **Security hardening.** A category name scraped from poe.ninja could, in theory, inject markup into
   the results header; it is now escaped. Scraped category/league names are validated, both windows

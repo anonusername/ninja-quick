@@ -1,7 +1,7 @@
 # ninja-quick — Features
 
-What the app does today. The current build is **1.1.9**. Items marked
-*(1.1.9)* are new in that release. For bug fixes, see [FIXES.md](FIXES.md). For the version-by-version
+What the app does today. The current build is **1.1.10**. Items marked
+*(1.1.10)* are new in that release. For bug fixes, see [FIXES.md](FIXES.md). For the version-by-version
 history, see [CHANGELOG.md](../CHANGELOG.md).
 
 ---
@@ -22,7 +22,7 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
 
 - **One search box for everything.** It searches every category at once: currency, uniques, gems, fragments,
   essences, runes, omens and more. Results appear 300 ms after you stop typing.
-- **Matches base types** *(1.1.9)*. "bracers" or "Engraved Bracers" finds every unique built on that base,
+- **Matches base types**. "bracers" or "Engraved Bracers" finds every unique built on that base,
   and the base-type line is highlighted.
 - **Typo-tolerant fallback.** When nothing matches exactly, you get "Similar matches" instead of an
   empty screen.
@@ -49,7 +49,7 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
   groups merge related categories into one sorted list, each with a single refresh button.
 - **Search All/Favs.** This view merges every item in the league. With no search typed, it shows ★ Favorites
   above the full list.
-- **Top Gainers/Losers view** *(1.1.9)*. A dedicated sidebar entry that shows your ★ Favorites plus the
+- **Top Gainers/Losers view**. A dedicated sidebar entry that shows your ★ Favorites plus the
   league's top 50 7-day gainers and losers. "Show more" lists the rest, and typing filters within the view.
 - **⚔ Mechanic Rewards** (POE 1 and POE 2). This answers "which endgame mechanic is worth farming?".
   - **Coverage.** POE 1 has about 23 mechanics, including Betrayal and Covens. POE 2 has about 10, including
@@ -68,20 +68,20 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
 
 ## Prices and item rows
 
-- **Sort by real value** *(1.1.9)*. Prices in different currencies, for example Exalted unique armours and
+- **Sort by real value**. Prices in different currencies, for example Exalted unique armours and
   Divine weapons, are converted with the league's current exchange rate before sorting. A price sort applied
   in one category applies everywhere.
 - **Display currency.** Choose Divine, Exalted, Chaos or Auto. Auto picks whichever unit keeps the number
   readable.
-- **Price in other currencies on hover** *(1.1.9)*. Hover a price to see its Divine, Exalted and Chaos
+- **Price in other currencies on hover**. Hover a price to see its Divine, Exalted and Chaos
   equivalents.
 - **Exchange-rate ticker.** A header strip shows 1 Divine in the base currency (POE 2: Exalted, POE 1: Chaos),
   with its trend.
 - **Top Gainers/Losers.** In their own sidebar view (see above): the biggest 7-day risers and fallers across the league. A value
   floor stops cheap items' wild percentage swings from taking over the list.
-- **"new" badge** *(1.1.9)*. Shown on a change % that rests on fewer than 3 days of history, so day-one
+- **"new" badge**. Shown on a change % that rests on fewer than 3 days of history, so day-one
   swings read as what they are.
-- **Hide thinly-listed items** *(1.1.9, Settings, off by default)*.
+- **Hide thinly-listed items** *(Settings, off by default)*.
   - **What it hides:** items with fewer than 5 listings, or zero traded volume. They're hidden from browse
     lists and Top Gainers/Losers, and a note shows how many were hidden.
   - **What it never hides:** typed searches, favorites and Mechanic Rewards always show everything.
@@ -91,7 +91,9 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
   - **Liquidity dot:** relative volume or listing count, with the exact number in its tooltip.
   - **Gain/loss since favorited:** ▲/▼ for pinned items.
   - **Actions:** ★ favorite, 🔔 price alert, ⧉ copy name, and ⇄ open on the official trade site.
-  - **Click the row** to open the item on poe.ninja.
+  - **Click the row** to open that exact item's own page on poe.ninja, with its full price history *(1.1.10)*.
+- **Variant tags** *(1.1.10)*. Items that share a name show a small tag telling them apart: Precursor Tablet
+  Normal/Magic/Rare, gem level/quality ("21/23c"), 5L/6L, map tier, Foulborn mods. Search matches the tag.
 - **Item tooltips.** Hover the name to see a PoE-style description: base type, level requirement, mods and
   flavor text. This works for uniques, gems and currency-type items.
 
@@ -100,7 +102,7 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
 - **Favorites.** Star any item to pin it. Favorites appear at the top of Search All/Favs, Top Gainers/Losers
   and the home overview, and the categories holding them are fetched first and re-fetched when you open
   those views. A favorite that isn't loaded yet, or isn't priced this league, shows as a greyed row instead
-  of disappearing.
+  of disappearing. Favorites and alerts follow the exact variant you starred *(1.1.10)*.
 - **Price alerts.** Get a native OS notification when an item crosses a price you set.
 - **Manage Alerts** (Settings). Every alert across both games in one list, with arm/disarm, remove, and bulk
   enable/disable.
@@ -119,14 +121,15 @@ history, see [CHANGELOG.md](../CHANGELOG.md).
 
 - **Background refresh.** Data comes from poe.ninja's JSON API and is cached locally. Refreshes are spread
   over about an hour to be polite to poe.ninja, run every 12 hours by default, and fetch your favorites'
-  categories first.
+  categories first. The status bar counts down to the next refresh to the second *(1.1.10)*, and if the app
+  was closed longer than the interval it refreshes right after startup *(1.1.10)*.
 - **Protected cache.** A rate-limited (empty) response from poe.ninja never wipes prices or exchange rates
-  the app already has. Missing exchange rates are rebuilt from cached currency prices *(1.1.9)*.
+  the app already has. Missing exchange rates are rebuilt from cached currency prices.
 - **System tray and global hotkey.** The app lives in the tray. An optional `Ctrl/Cmd+Shift+Space` shows
   and hides it.
 - **Auto-update.** The app checks GitHub Releases at startup and every 4 hours, and installs on restart
   (Windows and Linux).
-- **What's new on update** *(1.1.9)*.
+- **What's new on update**.
   - The update notice has a "What's new" button listing everything in the new version, plus every version
     you skipped.
   - The first launch after updating shows the notes once.
