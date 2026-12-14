@@ -446,6 +446,20 @@ async function runOfflineMechanicTests() {
   assert(!matched.some((m) => /Reforged|Siege|Besieged/.test(m.item.name)), 'Conquerors match spec: no false positives on Reforged/Siege look-alikes');
   assert(flattenConsumablesFixture(conq, { currency: { items: [ { name: 'Chaos Orb' } ] } }).length === 0, 'match spec: an unrelated cache resolves to nothing');
 
+  // Item variants (offline, synthetic rows shaped like poe.ninja's): label from raw `variant`, gem
+  // level/quality, links, map tier; null when nothing distinguishes the row; Runeforged not labelled in PoE2.
+  console.log('\n═══ Test 12: variant labels (offline) ═══');
+  const { variantLabel } = require('./lib/ninja-api');
+  assert(variantLabel({ name: 'Abyss Tablet', variant: 'Rare' }, 'poe2') === 'Rare', 'variant: tablet rarity passes through');
+  assert(variantLabel({ variant: '21/23c', gemLevel: 21, gemQuality: 23, corrupted: true }, 'poe1') === '21/23c', 'variant: gem raw variant kept');
+  assert(variantLabel({ gemLevel: 20, gemQuality: 20, corrupted: true }, 'poe1') === '20/20c', 'variant: gem label built from level/quality when variant missing');
+  assert(variantLabel({ variant: 'Gem Level', links: 6 }, 'poe1') === 'Gem Level, 6L', 'variant: links appended');
+  assert(variantLabel({ links: 4 }, 'poe1') === null, 'variant: <5 links adds nothing');
+  assert(variantLabel({ mapTier: 16 }, 'poe1') === 'T16' && variantLabel({ variant: 'T16', mapTier: 16 }, 'poe1') === 'T16', 'variant: map tier, not duplicated');
+  assert(variantLabel({ corrupted: true }, 'poe1') === 'Corrupted', 'variant: corrupted non-gem');
+  assert(variantLabel({ variant: 'Runeforged' }, 'poe2') === null, 'variant: poe2 Runeforged left to baseType');
+  assert(variantLabel({ name: 'Chaos Orb' }, 'poe2') === null && variantLabel(null, 'poe2') === null, 'variant: plain/absent row -> null');
+
 }
 
 async function finish() {
