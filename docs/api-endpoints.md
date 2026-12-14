@@ -81,6 +81,28 @@ game+category rather than hardcoding one shape); if you change that file, preser
    are stash-family their ids are unstable numerics, so they can't be used in Mechanic Rewards `ids`
    subsets. A wrong-family probe (e.g. `exchange` + `Viscera`) returns 200 with empty `lines`.
 
+8. **Same-name rows are different variants; the tell-apart fields are in the raw row (probed 2026-12-14,
+   3 requests).** Every stash-family row carries `detailsId` (unique per row in all three samples, 0
+   collisions) — a slug of name + variant + base, e.g. `delirium-tablet-delirium-tablet-rare`,
+   `vaal-molten-shell-21-23c`, `asphyxias-wrath-two-point-arrow-quiver`,
+   `foulborn-the-squire-gem-level-no-requirements-elegant-round-shield`. Exchange-family rows were not
+   probed this time (their `id` is already the slug). What differs between same-name rows:
+   - POE2 `precursor-tablets` (stash, `type=PrecursorTablets`, 23 rows, 8 duplicated names): `variant`
+     is the rarity `"Normal"`/`"Magic"`/`"Rare"`; also `itemId` ("Name Base Rarity") and `detailsId`.
+     Same name and `baseType`, different `primaryValue` (e.g. Delirium Tablet 0.907 / 0.816 / 0.746 Divine).
+   - POE1 `unique-armours` (stash, `type=UniqueArmour`, 962 rows, 161 duplicated names): `variant` (only
+     on Foulborn rows, e.g. `"Gem Level, Blue Requirements"`, `"DOT per Life"`; plus `mutatedModifiers`,
+     `tradeInfo`), `links` (`5`/`6`/absent) on linked bases, `baseType` and `levelRequired` for
+     different-base duplicates ("Doryani's Delusion" on 3 boots). "Foulborn" is already part of `name`.
+   - POE1 `skill-gems` (stash, `type=SkillGem`, 7202 rows, 810 duplicated names): `variant` is a ready
+     short label `"21/23c"`, `"20/20c"`, `"1c"`, `"4/23c"`; matching numeric `gemLevel`, `gemQuality`,
+     `corrupted`, and `levelRequired`.
+   - Not probed: POE1 map tiers (`mapTier`), POE2 Runeforged/Runemastered uniques (already distinct by
+     `baseType`). `lib/ninja-api.js`'s `variantLabel()` handles `mapTier` defensively.
+   The client now emits `variant` (short label or null) and `detailsId` on every normalized row. The data
+   does not prove the item-page URL; `detailsId` is only presumably the page key (poe.ninja's own pages use
+   `/{game}/economy/{league-slug}/{category}/{detailsId}`, unverified here).
+
 ## Raw discovery output
 
 Distinct JSON endpoints observed by the automated probe: **12**
