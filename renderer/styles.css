@@ -2130,3 +2130,25 @@ body.density-compact .item-basetype { display: none; } /* preserved in the hover
   color: var(--text-dim, #888);
   text-align: center;
 }
+
+/* Variant tag beside an item name (tablet rarity, gem level/quality, links, tier…). Never shrinks or wraps. */
+.item-variant-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--gold);
+  background: var(--bg-secondary);
+  border: 1px solid var(--gold);
+}
+
+.item-tooltip-variant {
+  font-size: 12px;
+  color: var(--gold);
+  margin-bottom: 4px;
+}

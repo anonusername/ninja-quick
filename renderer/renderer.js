@@ -132,8 +132,38 @@ async function reloadCache(game) {
   return cachedData[game];
 }
 
-function favoriteKey(category, name) {
-  return `${category}::${name}`;
+/** An item's variant label (Normal/Magic/Rare tablet, "21/23c" gem, "6L"…) or null. Older cached rows
+ * lack the field entirely. */
+function itemVariant(item) {
+  return item && typeof item.variant === 'string' && item.variant.trim() ? item.variant.trim() : null;
+}
+
+// Favourite/alert identity. A row WITHOUT a variant keeps the legacy key `category::name` exactly (so
+// previously saved favourites, baselines and alerts keep matching); a variant row appends
+// VARIANT_SEP + variant. A legacy key therefore only ever matches the row whose variant is null.
+const VARIANT_SEP = '\u001f';
+
+function favoriteKey(category, name, variant) {
+  return variant ? `${category}::${name}${VARIANT_SEP}${variant}` : `${category}::${name}`;
+}
+
+function parseFavoriteKey(key) {
+  const sep = key.indexOf('::');
+  const category = key.slice(0, sep);
+  const rest = key.slice(sep + 2);
+  const v = rest.indexOf(VARIANT_SEP);
+  return v < 0 ? { category, name: rest, variant: null } : { category, name: rest.slice(0, v), variant: rest.slice(v + 1) || null };
+}
+
+/** True when `item` is the row identified by (name, variant) — variant null/undefined means "no variant". */
+function isSameItem(item, name, variant) {
+  return item.name === name && itemVariant(item) === (variant || null);
+}
+
+/** Small variant tag HTML shown beside an item name ('' when no variant). */
+function variantTagHtml(item, query) {
+  const v = itemVariant(item);
+  return v ? `<span class="item-variant-tag">${query ? highlightText(v, query) : escapeHtml(v)}</span>` : '';
 }
 
 function loadFavorites(game) {
@@ -169,15 +199,15 @@ function saveFavBaselines(game) {
   localStorage.setItem(`ninja_fav_baseline_${game}`, JSON.stringify(favBaselines[game]));
 }
 
-function toggleFavorite(game, category, name) {
-  const key = favoriteKey(category, name);
+function toggleFavorite(game, category, name, variant) {
+  const key = favoriteKey(category, name, variant);
   if (favorites[game].has(key)) {
     favorites[game].delete(key);
     delete favBaselines[game][key];
   } else {
     favorites[game].add(key);
     // Snapshot the current price as the gain/loss baseline (filled by favoriteDelta if item is unknown here).
-    const item = findItemInCache(game, category, name);
+    const item = findItemInCache(game, category, name, variant);
     if (item && item.amount !== null) {
       favBaselines[game][key] = { amount: item.amount, unit: item.unit, league: currentLeague[game], at: Date.now() };
     }
@@ -187,9 +217,9 @@ function toggleFavorite(game, category, name) {
 }
 
 /** Locate a live item's normalized data in the current cache (used to snapshot a favorite's baseline). */
-function findItemInCache(game, category, name) {
+function findItemInCache(game, category, name, variant) {
   const entry = (cachedData[game] || {})[category];
-  return entry && Array.isArray(entry.items) ? entry.items.find((i) => i.name === name) : null;
+  return entry && Array.isArray(entry.items) ? entry.items.find((i) => isSameItem(i, name, variant)) : null;
 }
 
 /** ▲/▼ % since the item was favorited, as an HTML span — or '' if not favorited, no baseline, a league
@@ -197,7 +227,7 @@ function findItemInCache(game, category, name) {
  * render, like the alert checker's arm logic). Mirrors the alert checker's unit guard. */
 function favoriteDelta(category, item) {
   const game = currentGame;
-  const key = favoriteKey(category, item.name);
+  const key = favoriteKey(category, item.name, itemVariant(item));
   if (!favorites[game].has(key) || item.amount === null) return '';
   const base = favBaselines[game][key];
   if (!base || base.league !== currentLeague[game] || base.unit !== item.unit) {
@@ -232,11 +262,9 @@ function getFavoriteItems(game) {
   const gameData = cachedData[game] || {};
   const result = [];
   for (const key of favorites[game]) {
-    const sep = key.indexOf('::');
-    const category = key.slice(0, sep);
-    const name = key.slice(sep + 2);
+    const { category, name, variant } = parseFavoriteKey(key);
     const entry = gameData[category];
-    const item = entry && Array.isArray(entry.items) && entry.items.find((i) => i.name === name);
+    const item = entry && Array.isArray(entry.items) && entry.items.find((i) => isSameItem(i, name, variant));
     if (item) {
       result.push({ item, category });
     } else {
@@ -244,6 +272,7 @@ function getFavoriteItems(game) {
       result.push({
         category,
         name,
+        variant,
         missing: true,
         reason: loading ? 'loading…' : `not priced in ${leagueDisplayName(game, currentLeague[game])}`,
       });
@@ -374,6 +403,8 @@ function itemMatches(item, query) {
   if (!query) return true;
   const q = String(query).toLowerCase();
   if (item.name && item.name.toLowerCase().includes(q)) return true;
+  const variant = itemVariant(item);
+  if (variant && variant.toLowerCase().includes(q)) return true;
   const bt = item.description && item.description.baseType;
   return typeof bt === 'string' && bt.toLowerCase().includes(q);
 }
@@ -764,8 +795,8 @@ function saveAlerts(game) {
   localStorage.setItem(`ninja_alerts_${game}`, JSON.stringify(alerts[game]));
 }
 
-function findAlert(game, category, name) {
-  return alerts[game].find((a) => a.category === category && a.name === name);
+function findAlert(game, category, name, variant) {
+  return alerts[game].find((a) => a.category === category && a.name === name && (a.variant || null) === (variant || null));
 }
 
 /**
@@ -899,7 +930,7 @@ async function showAboutModal() {
  * blank input removes the alert. A single minimal-UI interaction rather than a dedicated
  * alerts panel (see showPromptModal — Electron has no native window.prompt()). */
 async function promptAlert(game, category, item) {
-  const existing = findAlert(game, category, item.name);
+  const existing = findAlert(game, category, item.name, itemVariant(item));
   const label = existing
     ? `Update or remove the alert for ${item.name} (currently ${item.value}). Enter a new threshold in ${item.unit}, or leave blank to remove:`
     : `Set an alert for ${item.name} (currently ${item.value}). Enter a threshold value in ${item.unit}:`;
@@ -925,7 +956,7 @@ async function promptAlert(game, category, item) {
     // also re-enable it if a prior "Reset price alerts" had turned it off.
     Object.assign(existing, { threshold, direction, unit: item.unit, armed: true, enabled: true });
   } else {
-    alerts[game].push({ category, name: item.name, threshold, direction, unit: item.unit, armed: true, enabled: true });
+    alerts[game].push({ category, name: item.name, variant: itemVariant(item), threshold, direction, unit: item.unit, armed: true, enabled: true });
   }
   saveAlerts(game);
   renderForQuery(searchInput.value.trim().toLowerCase());
@@ -944,12 +975,12 @@ function checkAlerts(game, gameData) {
   for (const alert of alerts[game]) {
     if (alert.enabled === false) continue; // disabled via "Reset price alerts"
     const entry = gameData[alert.category];
-    const item = entry && Array.isArray(entry.items) && entry.items.find((i) => i.name === alert.name);
+    const item = entry && Array.isArray(entry.items) && entry.items.find((i) => isSameItem(i, alert.name, alert.variant));
     if (!item || item.amount === null || item.unit !== alert.unit) continue;
 
     const crossed = alert.direction === 'below' ? item.amount <= alert.threshold : item.amount >= alert.threshold;
     if (crossed && alert.armed) {
-      new Notification(`ninja-quick — ${alert.name}`, {
+      new Notification(`ninja-quick — ${alert.name}${alert.variant ? ` (${alert.variant})` : ''}`, {
         body: `Now ${item.value} (alert: ${alert.direction} ${alert.threshold} ${alert.unit})`,
       });
       alert.armed = false;
@@ -977,7 +1008,7 @@ function fuzzySearchAcrossCategories(categories, query) {
   }
   if (flat.length === 0) return [];
 
-  const fuse = new window.Fuse(flat, { keys: ['item.name', 'item.description.baseType'], threshold: 0.35, minMatchCharLength: 2 });
+  const fuse = new window.Fuse(flat, { keys: ['item.name', 'item.variant', 'item.description.baseType'], threshold: 0.35, minMatchCharLength: 2 });
   return fuse.search(query, { limit: 20 }).map((r) => r.item);
 }
 
@@ -1079,14 +1110,16 @@ function formatModText(mod) {
   return `<span class="item-tooltip-mod-gear">${escapeHtml(m[1])}:</span> ${escapeHtml(m[2])}`;
 }
 
-function showItemTooltip(row, description) {
-  if (!description) return;
+function showItemTooltip(row, description, variant) {
+  if (!description && !variant) return;
+  description = description || {};
   const tooltip = getItemTooltipEl();
   const modsHtml = description.mods && description.mods.length
     ? `<ul class="item-tooltip-mods">${description.mods.map((m) => `<li>${formatModText(m)}</li>`).join('')}</ul>`
     : '';
 
   tooltip.innerHTML = `
+    ${variant ? `<div class="item-tooltip-variant">Variant: ${escapeHtml(variant)}</div>` : ''}
     ${description.baseType ? `<div class="item-tooltip-basetype">${escapeHtml(description.baseType)}</div>` : ''}
     ${description.levelRequired ? `<div class="item-tooltip-level">Requires Level ${description.levelRequired}</div>` : ''}
     ${modsHtml}
@@ -1176,6 +1209,7 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
   row.className = 'item-row';
   row.dataset.itemName = item.name;
   row.dataset.category = category;
+  if (item.detailsId) row.dataset.detailsId = item.detailsId;
 
   const displayName = query ? highlightText(item.name, query) : escapeHtml(item.name);
   const displayValue = formatDisplayValue(item, rates);
@@ -1188,15 +1222,15 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
     : '';
   const thin = isThinListing(item);
   const valueTitle = [altValuesText(item, rates), thin ? (liquidityOf(item) || {}).label : ''].filter(Boolean).join('\n');
-  const isFavorite = favorites[currentGame].has(favoriteKey(category, item.name));
-  const existingAlert = findAlert(currentGame, category, item.name);
+  const isFavorite = favorites[currentGame].has(favoriteKey(category, item.name, itemVariant(item)));
+  const existingAlert = findAlert(currentGame, category, item.name, itemVariant(item));
   const hasAlert = !!existingAlert && existingAlert.enabled !== false;
 
   // Fixed cell structure (each a grid cell, empty when the row lacks that datum) so the columns line
   // up across rows via subgrid — see .category-items/.item-row in styles.css. `.item-actions` is
   // pinned to the last track (far right); the base-type is a full-width second grid row.
   row.innerHTML = `
-    <span class="item-name">${displayName}</span>
+    <span class="item-name">${displayName}${variantTagHtml(item, query)}</span>
     <span class="item-trend">${sparkline}</span>
     <span class="item-price">${liquidityDotHtml(item, liquidityMax)}${displayValue ? `<span class="item-value${thin ? ' thin' : ''}"${valueTitle ? ` title="${escapeHtml(valueTitle)}"` : ''}>${escapeHtml(displayValue)}</span>` : ''}</span>
     <span class="item-change-cell">${item.changePercent ? `<span class="item-change ${changeClass}">${escapeHtml(item.changePercent)}</span>` : ''}${earlyBadge}${isFavorite ? favoriteDelta(category, item) : ''}</span>
@@ -1210,10 +1244,10 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
     ${item.description && item.description.baseType ? `<span class="item-basetype">${query ? highlightText(item.description.baseType, query) : escapeHtml(item.description.baseType)}</span>` : ''}
   `;
 
-  row.addEventListener('click', () => openInPoeNinjaCategory(category, item.name));
+  row.addEventListener('click', () => openInPoeNinjaCategory(category, item.name, item.detailsId));
 
   const nameEl = row.querySelector('.item-name');
-  nameEl.addEventListener('mouseenter', () => showItemTooltip(row, item.description));
+  nameEl.addEventListener('mouseenter', () => showItemTooltip(row, item.description, itemVariant(item)));
   nameEl.addEventListener('mouseleave', hideItemTooltip);
 
   row.querySelector('.item-copy').addEventListener('click', (e) => {
@@ -1229,7 +1263,7 @@ function buildItemRow(item, category, query, rates, tag = '', liquidityMax = nul
 
   row.querySelector('.item-favorite').addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleFavorite(currentGame, category, item.name);
+    toggleFavorite(currentGame, category, item.name, itemVariant(item));
     suppressFavRefresh = true; // a pin/unpin re-render isn't "landing on" Search All
     try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressFavRefresh = false; }
   });
@@ -2297,7 +2331,7 @@ searchInput.addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && focused) {
     const itemName = focused.dataset.itemName;
     const category = focused.dataset.category || 'currency';
-    openInPoeNinjaCategory(category, itemName);
+    openInPoeNinjaCategory(category, itemName, focused.dataset.detailsId);
     return;
   }
 
@@ -2309,14 +2343,16 @@ searchInput.addEventListener('keydown', (e) => {
   }
 });
 
-function openInPoeNinjaCategory(category, itemName) {
+function openInPoeNinjaCategory(category, itemName, detailsId) {
   // League detection may not have completed yet — building the URL with an empty league
   // segment produces a broken `…/economy//currency` link, so bail out instead.
   const league = currentLeague[currentGame];
   if (!league) return;
 
-  const encoded = encodeURIComponent(itemName);
-  const url = `https://poe.ninja/${currentGame}/economy/${league}/${category}?name=${encoded}`;
+  // A row carrying poe.ninja's per-variant slug opens that exact item page; others fall back to ?name=.
+  const url = detailsId
+    ? `https://poe.ninja/${currentGame}/economy/${league}/${category}/${encodeURIComponent(detailsId)}`
+    : `https://poe.ninja/${currentGame}/economy/${league}/${category}?name=${encodeURIComponent(itemName)}`;
   window.ninjaApi.openExternal(url);
 }
 
@@ -3322,7 +3358,7 @@ function renderAlertsView() {
     info.className = 'alert-info';
     const arrow = alert.direction === 'below' ? '▼' : '▲';
     info.innerHTML = `
-      <span class="alert-name">${escapeHtml(alert.name)}</span>
+      <span class="alert-name">${escapeHtml(alert.name)}${alert.variant ? `<span class="item-variant-tag">${escapeHtml(alert.variant)}</span>` : ''}</span>
       <span class="alert-game-tag">${game.toUpperCase()}</span>
       <span class="alert-condition">${arrow} ${alert.direction} ${escapeHtml(String(alert.threshold))} ${escapeHtml(alert.unit || '')}</span>
     `;
@@ -3526,7 +3562,7 @@ function buildFavoritesSection(query, onShowMore) {
   const rates = effectiveRates(gameData);
   const q = (query || '').toLowerCase();
   const favoriteItems = getFavoriteItems(currentGame).filter((f) =>
-    !q || (f.missing ? f.name.toLowerCase().includes(q) : itemMatches(f.item, q)));
+    !q || (f.missing ? (f.name.toLowerCase().includes(q) || (f.variant || '').toLowerCase().includes(q)) : itemMatches(f.item, q)));
   if (favoriteItems.length === 0) return null;
   const limit = categoryRenderLimit['__favorites'] || RENDER_CAP;
   const section = buildCollapsibleSection('__favorites', '★ Favorites', favoriteItems.length, '', (itemsDiv) => {
@@ -3542,13 +3578,13 @@ function buildFavoritesSection(query, onShowMore) {
 }
 
 /** Greyed placeholder for a favorite with no live price row: name + category + reason; ★ unpins. */
-function buildMissingFavoriteRow({ category, name, reason }, query) {
+function buildMissingFavoriteRow({ category, name, variant, reason }, query) {
   const row = document.createElement('div');
   row.className = 'item-row item-missing';
   row.dataset.itemName = name;
   row.dataset.category = category;
   row.innerHTML = `
-    <span class="item-name">${query ? highlightText(name, query) : escapeHtml(name)}</span>
+    <span class="item-name">${query ? highlightText(name, query) : escapeHtml(name)}${variantTagHtml({ variant }, query)}</span>
     <span class="item-trend"></span>
     <span class="item-price"></span>
     <span class="item-change-cell"></span>
@@ -3560,7 +3596,7 @@ function buildMissingFavoriteRow({ category, name, reason }, query) {
   `;
   row.querySelector('.item-favorite').addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleFavorite(currentGame, category, name);
+    toggleFavorite(currentGame, category, name, variant);
     suppressFavRefresh = true;
     try { renderForQuery(searchInput.value.trim().toLowerCase()); } finally { suppressFavRefresh = false; }
   });
