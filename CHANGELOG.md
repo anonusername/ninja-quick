@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Item variants told apart** — rows that share a name now carry a small tag (Precursor Tablet
+  Normal/Magic/Rare, gem "21/23c", 5L/6L, map tier, Foulborn mods), search matches the tag, and
+  favourites and alerts follow the exact variant you starred (existing favourites keep working).
+- **Open the exact item page** — clicking a row (or Enter) opens that item's own poe.ninja page, with
+  its full price history, instead of the category list filtered by name.
 - **Refresh countdown** — the status bar counts down to the next background refresh ("Next full refresh
   in 2h37m12s (3h)", ticking every second: time left, then the interval).
 - **Catch-up refresh on launch** — the app remembers when it last refreshed; if the app was closed for
